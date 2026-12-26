@@ -9,6 +9,9 @@ Use a computer that does nothing else. The programs take turns, and times are th
 several runs, and so is the most memory that they used. That takes GNU time in /usr/bin/time.
 The Dockerfiles come from corpus/dockerfiles.tsv, without the ones that are set aside. It fails if
 the programs don't find the same, but never because of the speed.
+
+Hemolint spreads the scripts of a Dockerfile over the processors, and hadolint only whole Dockerfiles.
+So each case also runs on one processor.
 """
 import argparse, datetime, os, pathlib, platform, re, resource, statistics, subprocess, sys, time
 
@@ -143,12 +146,15 @@ def main():
 
     about = lambda what, files: f"{what}, {sum(map(lines, files)):,} line{'s' if sum(map(lines, files)) != 1 else ''} and {sum(map(scripts, files)):,} `RUN`"
     every = lambda processors=ALL, name="": {f"{n}{name}": (p, processors) for n, p in (("hadolint", HADOLINT), *hemolint.items())}
+    both = {**every(ONE, ", one processor"), **every(ALL, f", {len(ALL)} processors")}
     results = {
         about("A small Dockerfile", [small]): measure(every(), [small], 60),
         about("A typical Dockerfile", [typical]): measure(every(), [typical], 40),
-        about("The Dockerfile with the most scripts", [most]): measure(every(), [most], 7),
-        about(f"{len(many)} Dockerfiles", many): measure({**every(ONE, ", one processor"), **every()}, many, 3),
+        about("The Dockerfile with the most scripts", [most]): measure(both, [most], 7),
+        about(f"{len(many)} Dockerfiles", many): measure(both, many, 3),
     }
+    # The first two have too little to do for more than one processor, so a sentence is enough.
+    alone = [measure(every(ONE), files, times) for files, times in (([small], 60), ([typical], 40))]
 
     rows = []
     for title, found in results.items():
@@ -171,12 +177,14 @@ def main():
     table = [line.replace("|  |", "| |").replace("|  |", "| |") for line in table]
 
     # Whether the cases above are typical, and where Hemolint gains the least.
-    alone = lambda program, name: statistics.median(run(program, [name])[0] for _ in range(3))
-    gains = sorted(alone(HADOLINT, name) / alone(HEMOLINT, name) for name in many[::2])
+    middle = lambda program, name: statistics.median(run(program, [name], ONE)[0] for _ in range(3))
+    gains = sorted(middle(HADOLINT, name) / middle(HEMOLINT, name) for name in many[::2])
+    small_gain, typical_gain = (times(found["hadolint"]["time"] / found["Hemolint"]["time"]) for found in alone)
     cpu, count, name = system()
     blood = re.search(r'toolchain: "(.*?)"', (ROOT / "workspace.blood").read_text())[1]
     after = [
-        f"Checking {len(gains)} of them one by one was {times(gains[0])} to {times(gains[-1])} times as fast with Hemolint, with a median of {times(statistics.median(gains))}.",
+        f"The small and the typical Dockerfile have too little to do for more than one processor. On one, Hemolint is {small_gain} and {typical_gain} times as fast there.",
+        f"Checking {len(gains)} of the {len(many)} one by one, also on one processor, was {times(gains[0])} to {times(gains[-1])} times as fast with Hemolint, with a median of {times(statistics.median(gains))}.",
         "",
         f"Measured on {datetime.date.today():%Y-%m-%d} on an {cpu} with {count} cores and {name}. hadolint is the official program of release 2.17.0,"
         f" and Hemolint {versions.current()} was built with Blood {blood} in the same way as the released programs. Both ran with `{' '.join(FLAGS)}`.",
@@ -188,7 +196,7 @@ def main():
         for (title, found), shown in zip(results.items(), (False, True, True, True)):
             if shown:
                 names = [n for n in found if not n.startswith("other")]
-                picked.append((title.replace("`", ""), [({"Hemolint": f"Hemolint, {count} processors", "hadolint": f"hadolint, {count} processors"}.get(n, n) if len(names) > 2 else n, found[n]["time"]) for n in names]))
+                picked.append((title.replace("`", ""), [(n, found[n]["time"]) for n in names]))
         for mode in "light", "dark":
             drawn, said = chart(picked, mode == "dark")
             (ROOT / f"docs/speed-{mode}.svg").write_text(drawn)

@@ -155,35 +155,43 @@ Hemolint and hadolint 2.17.0 on the same Dockerfiles, with the same findings:
 <!-- benchmark -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
-  <img src="docs/speed-light.svg" width="720" alt="Time to check Dockerfiles. A typical Dockerfile, 47 lines and 7 RUN: hadolint 55.6 ms, Hemolint 2.24 ms. The Dockerfile with the most scripts, 164 lines and 66 RUN: hadolint 519 ms, Hemolint 5.12 ms. 131 Dockerfiles, 8,867 lines and 516 RUN: hadolint with one processor 5.14 s, Hemolint with one processor 111 ms, hadolint with 6 processors 1.68 s, Hemolint with 6 processors 25.3 ms.">
+  <img src="docs/speed-light.svg" width="720" alt="Time to check Dockerfiles. A typical Dockerfile, 47 lines and 7 RUN: hadolint 57.7 ms, Hemolint 2.21 ms. The Dockerfile with the most scripts, 164 lines and 66 RUN: hadolint with one processor 484 ms, Hemolint with one processor 12.2 ms, hadolint with 6 processors 525 ms, Hemolint with 6 processors 5.18 ms. 131 Dockerfiles, 8,867 lines and 516 RUN: hadolint with one processor 5.15 s, Hemolint with one processor 111 ms, hadolint with 6 processors 1.68 s, Hemolint with 6 processors 27.3 ms.">
 </picture>
 
 | Dockerfiles | | hadolint | Hemolint | Hemolint is |
 | --- | --- | ---: | ---: | ---: |
-| A small Dockerfile, 1 line and 0 `RUN` | Time | 3.09 ms | 0.79 ms | 3.9x faster |
-| | Processor time | 4.27 ms | 0.70 ms | 6.1x less |
-| | Memory | 30.3 MiB | 3.1 MiB | 9.7x less |
-| A typical Dockerfile, 47 lines and 7 `RUN` | Time | 55.6 ms | 2.24 ms | 25x faster |
-| | Processor time | 62.5 ms | 2.14 ms | 29x less |
-| | Memory | 48.0 MiB | 3.5 MiB | 14x less |
-| The Dockerfile with the most scripts, 164 lines and 66 `RUN` | Time | 519 ms | 5.12 ms | 101x faster |
-| | Processor time | 570 ms | 15.9 ms | 36x less |
-| | Memory | 50.0 MiB | 4.1 MiB | 12x less |
-| 131 Dockerfiles, 8,867 lines and 516 `RUN` | Time, one processor | 5.14 s | 111 ms | 46x faster |
-| | Processor time, one processor | 5.14 s | 111 ms | 46x less |
-| | Memory, one processor | 79.1 MiB | 8.8 MiB | 9.0x less |
-| | Time | 1.68 s | 25.3 ms | 66x faster |
-| | Processor time | 6.30 s | 128 ms | 49x less |
-| | Memory | 77.1 MiB | 8.3 MiB | 9.3x less |
+| A small Dockerfile, 1 line and 0 `RUN` | Time | 3.37 ms | 0.76 ms | 4.4x faster |
+| | Processor time | 4.58 ms | 0.68 ms | 6.8x less |
+| | Memory | 13.0 MiB | 3.3 MiB | 4.0x less |
+| A typical Dockerfile, 47 lines and 7 `RUN` | Time | 57.7 ms | 2.21 ms | 26x faster |
+| | Processor time | 64.4 ms | 2.11 ms | 31x less |
+| | Memory | 31.2 MiB | 3.5 MiB | 8.9x less |
+| The Dockerfile with the most scripts, 164 lines and 66 `RUN` | Time, one processor | 484 ms | 12.2 ms | 40x faster |
+| | Processor time, one processor | 484 ms | 12.1 ms | 40x less |
+| | Memory, one processor | 35.7 MiB | 4.1 MiB | 8.6x less |
+| | Time, 6 processors | 525 ms | 5.18 ms | 101x faster |
+| | Processor time, 6 processors | 583 ms | 15.8 ms | 37x less |
+| | Memory, 6 processors | 35.3 MiB | 4.3 MiB | 8.3x less |
+| 131 Dockerfiles, 8,867 lines and 516 `RUN` | Time, one processor | 5.15 s | 111 ms | 46x faster |
+| | Processor time, one processor | 5.15 s | 111 ms | 46x less |
+| | Memory, one processor | 63.3 MiB | 8.7 MiB | 7.3x less |
+| | Time, 6 processors | 1.68 s | 27.3 ms | 62x faster |
+| | Processor time, 6 processors | 6.30 s | 128 ms | 49x less |
+| | Memory, 6 processors | 63.8 MiB | 8.6 MiB | 7.4x less |
 | Size of the program | | 49.1 MiB | 3.8 MiB | 13x smaller |
 
-Checking 66 of them one by one was 3.9 to 49 times as fast with Hemolint, with a median of 20.
+The small and the typical Dockerfile have too little to do for more than one processor. On one, Hemolint is 5.2 and 26 times as fast there.
+Checking 66 of the 131 one by one, also on one processor, was 5.0 to 35 times as fast with Hemolint, with a median of 23.
 
-Measured on 2026-12-26 on an Intel Core i5-9500T with 6 cores and Ubuntu 26.04.1 LTS. hadolint is the official program of release 2.17.0, and Hemolint 0.1.0 was built with Blood 0.0.23 in the same way as the released programs. Both ran with `--no-color -f json`.
+Measured on 2026-12-26 on an Intel Core i5-9500T with 6 cores and Ubuntu 26.04.1 LTS. hadolint is the official program of release 2.17.0, and Hemolint 0.1.1 was built with Blood 0.0.23 in the same way as the released programs. Both ran with `--no-color -f json`.
 <!-- /benchmark -->
 
-Most of hadolint's time goes to the shell scripts, so a Dockerfile without any gains the least. Both programs use
-several processors for many files. The rows for one processor show the difference without that.
+Most of hadolint's time goes to the shell scripts, so a Dockerfile without any gains the least. hadolint spreads
+whole Dockerfiles over the processors, and Hemolint also the scripts inside one. That's why a single Dockerfile with
+many scripts gains so much more with 6 processors. The rows for one processor show the difference without that.
+
+For a single Dockerfile, most of hadolint's memory is its own program file. How much of that file Linux keeps in
+memory varies, and in other measurements hadolint used up to 18 MiB more.
 
 The Dockerfiles are from public repositories, which [corpus/dockerfiles.tsv](corpus/dockerfiles.tsv) lists. The
 typical one has the median size, and 95% of the others are larger than the small one. `scripts/benchmark`
