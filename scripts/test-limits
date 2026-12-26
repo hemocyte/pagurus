@@ -19,7 +19,7 @@ REPEATED = {
     "&&": ("sudo ls", " && sudo ls"), "||": ("cd $x", " || cd $x"), "|": ("sudo ls", " | sudo ls"), ";": ("cd $x", "; cd $x"),
     "sudo": ("sudo", " sudo"), "words": ("echo", " $a"), "a word": ("echo ", "$a"), "backticks": ("echo", " `a`"),
     "sum": ("echo $((1", "+a", "))"), "and in [[": ("[[ a", " && $a = b", " ]]"), "!": ("[[ ", "! ", "a ]]"),
-    "elif": ("if a; then b;", " elif c; then d;", " fi"),
+    "elif": ("if a; then b;", " elif c; then d;", " fi"), "branches of case": ("case $x in", " a) b;;", " esac"),
 }
 # Around the limits of Limulus and of its parser as the rules use it, and far beyond.
 LEVELS = [50, 150, 240, 250, 260, 300, 310, 320, 600, 620, 640, 1250, 2300, 2500, 2700, 20_000]

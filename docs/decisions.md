@@ -6,7 +6,7 @@ hadolint, [known-differences.toml](known-differences.toml) has the details.
 ## What it's compared with
 
 - **ShellCheck 0.12.0.** hadolint's `ThirdPartyNotices.txt` says 0.11.0, but the strings in the
-  release binary say `ShellCheck-0.12.0`, and the binary wins. Limulus 0.1.0 follows the same version.
+  release binary say `ShellCheck-0.12.0`, and the binary wins. Limulus follows the same version.
 - **Versions of the libraries.** The release binary also names the Haskell libraries in it, for
   example `megaparsec-9.7.1` and `HsYAML-0.2.1.6`. Those versions are what the port follows.
   `scripts/setup --library` fetches their sources.
