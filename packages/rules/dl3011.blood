@@ -1,0 +1,23 @@
+/// DL3011: ports out of range.
+namespace rules
+
+pub fn dl3011(d: Dockerfile) -> Vec<Finding> {
+    Problem { code: "DL3011", severity: .Error, message: "Valid UNIX ports range from 0 to 65535" }
+        .where_step(d.steps) { s => s.instruction is .Expose(ports) && ports.any(is_out_of_range) }
+}
+
+priv fn number_of(port: dockerfile.Port) -> Option<i64> {
+    if port is .Number { number, .. } { .Some(number) } else { .None }
+}
+
+/// A range with a variable at either end is never out of range.
+priv fn is_out_of_range(spec: dockerfile.PortSpec) -> bool {
+    match spec {
+        .Single(port) => (number_of(port) ?? 0) > 65535
+        .Range { first, last } => {
+            let low = number_of(first)
+            let high = number_of(last)
+            low is .Some(a) && high is .Some(b) && (a > 65535 || b > 65535)
+        }
+    }
+}

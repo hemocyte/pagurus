@@ -1,0 +1,14 @@
+// Converted by scripts/port-tests from DL3030Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3030: not ok when not using `-y` switch" {
+    check_catches("DL3030", "RUN yum install httpd-2.4.24 && yum clean all")
+    check_on_build_catches("DL3030", "RUN yum install httpd-2.4.24 && yum clean all")
+}
+
+test "DL3030: ok when using `-y` switch" {
+    check_catches_not("DL3030", "RUN yum install -y httpd-2.4.24 && yum clean all")
+    check_catches_not("DL3030", "RUN bash -c `# not even a yum command`")
+    check_on_build_catches_not("DL3030", "RUN yum install -y httpd-2.4.24 && yum clean all")
+    check_on_build_catches_not("DL3030", "RUN bash -c `# not even a yum command`")
+}

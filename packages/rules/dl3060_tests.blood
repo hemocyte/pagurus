@@ -1,0 +1,118 @@
+// Converted by scripts/port-tests from DL3060Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3060: ok with non-yarn commands" {
+    check_catches_not("DL3060", "RUN foo")
+    check_on_build_catches_not("DL3060", "RUN foo")
+}
+
+test "DL3060: not ok with no cache clean" {
+    check_catches("DL3060", "RUN yarn install foo")
+    check_on_build_catches("DL3060", "RUN yarn install foo")
+}
+
+test "DL3060: ok with cache clean" {
+    check_catches_not("DL3060", "RUN yarn install bar && yarn cache clean")
+    check_on_build_catches_not("DL3060", "RUN yarn install bar && yarn cache clean")
+}
+
+test "DL3060: not ok with clean before install" {
+    check_catches("DL3060", "RUN yarn cache clean && yarn install foo")
+}
+
+test "DL3060: ok when cache mount is used" {
+    check_catches_not("DL3060", "RUN --mount=type=cache,target=/root/.cache/yarn yarn install foobar")
+    check_on_build_catches_not("DL3060", "RUN --mount=type=cache,target=/root/.cache/yarn yarn install foobar")
+}
+
+test "DL3060: ok when tmpfs mount is used" {
+    check_catches_not("DL3060", "RUN --mount=type=tmpfs,target=/root/.cache/yarn yarn install foobar")
+    check_on_build_catches_not("DL3060", "RUN --mount=type=tmpfs,target=/root/.cache/yarn yarn install foobar")
+}
+
+test "DL3060: ok when yarn berry cache mount is used" {
+    check_catches_not("DL3060", "RUN --mount=type=cache,target=/home/node/.yarn/berry yarn install foobar")
+    check_on_build_catches_not("DL3060", "RUN --mount=type=cache,target=/home/node/.yarn/berry yarn install foobar")
+}
+
+test "DL3060: not ok when cache mount is in wrong location" {
+    check_catches("DL3060", "RUN --mount=type=cache,target=/var/lib/foobar yarn install foobar")
+    check_on_build_catches("DL3060", "RUN --mount=type=cache,target=/var/lib/foobar yarn install foobar")
+}
+
+test "DL3060: not ok when tmpfs mount is in wrong location" {
+    check_catches("DL3060", "RUN --mount=type=tmpfs,target=/var/lib/foobar yarn install foobar")
+    check_on_build_catches("DL3060", "RUN --mount=type=tmpfs,target=/var/lib/foobar yarn install foobar")
+}
+
+test "DL3060: not ok when yarn install is in last stage w/o yarn clean" {
+    check_catches("DL3060", lines([
+        "FROM node:lts-alpine as foo",
+        "RUN hey!",
+        "FROM scratch",
+        "RUN yarn install",
+    ]))
+    check_on_build_catches("DL3060", lines([
+        "FROM node:lts-alpine as foo",
+        "RUN hey!",
+        "FROM scratch",
+        "RUN yarn install",
+    ]))
+}
+
+test "DL3060: not ok when inheriting from stage with yarn install w/o yarn clean" {
+    check_catches("DL3060", lines([
+        "FROM node:lts-alpine as foo",
+        "RUN yarn install",
+        "FROM foo",
+        "RUN hey!",
+    ]))
+    check_on_build_catches("DL3060", lines([
+        "FROM node:lts-alpine as foo",
+        "RUN yarn install",
+        "FROM foo",
+        "RUN hey!",
+    ]))
+}
+
+test "DL3060: ok when inheriting from stage with yarn cache clear" {
+    check_catches_not("DL3060", lines([
+        "FROM node:lts-alpine as foo",
+        "RUN yarn install && yarn cache clean",
+        "FROM foo",
+        "RUN hey!",
+    ]))
+    check_on_build_catches_not("DL3060", lines([
+        "FROM node:lts-alpine as foo",
+        "RUN yarn install && yarn cache clean",
+        "FROM foo",
+        "RUN hey!",
+    ]))
+}
+
+test "DL3060: ok when omitting yarn cache clean in stage that is not reused later" {
+    check_catches_not("DL3060", lines([
+        "FROM node:lts-alpine as foo",
+        "RUN yarn install foo",
+        "FROM scratch",
+        "RUN hey!",
+    ]))
+    check_on_build_catches("DL3060", lines([
+        "FROM node:lts-alpine as foo",
+        "RUN yarn install foo",
+        "FROM scratch",
+        "RUN hey!",
+    ]))
+}
+
+test "DL3060: ok with strict all-args matching for yarn cache clean" {
+    check_catches_not("DL3060", "RUN yarn install foo && yarn cache clean\n")
+    check_on_build_catches_not("DL3060", "RUN yarn install foo && yarn cache clean\n")
+}
+
+test "DL3060: not ok with strict all-args matching for yarn cache clean" {
+    check_catches("DL3060", "RUN yarn install foo && yarn cache")
+    check_catches("DL3060", "RUN yarn install foo && yarn cache dir")
+    check_on_build_catches("DL3060", "RUN yarn install foo && yarn cache")
+    check_on_build_catches("DL3060", "RUN yarn install foo && yarn cache dir")
+}

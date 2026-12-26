@@ -1,0 +1,18 @@
+// Converted by scripts/port-tests from DL1001Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL1001: catches inline ignore pragma" {
+    check_catches("DL1001", lines(["# hadolint ignore=DL3003", "RUN foo bar"]))
+}
+
+test "DL1001: does not catch other pragma" {
+    check_catches_not("DL1001", lines(["# hadolint shell=powershell", "RUN foo bar"]))
+}
+
+test "DL1001: does not catch other comment" {
+    check_catches_not("DL1001", lines(["# foobar", "RUN foo bar"]))
+}
+
+test "DL1001: does not catch when inline ignore pragma is absent" {
+    check_catches_not("DL1001", lines(["FROM debian", "RUN foo bar"]))
+}

@@ -1,0 +1,68 @@
+/// DL3010: archives that are copied and then extracted, which `ADD` does at once.
+namespace rules
+
+priv const EXTENSIONS: [str; 15] = [
+    ".tar", ".Z", ".bz2", ".gz", ".lz", ".lzma", ".tZ", ".tb2", ".tbz", ".tbz2", ".tgz", ".tlz", ".tpz", ".txz", ".xz",
+]
+
+priv const UNZIPPERS: [str; 9] =
+    ["unzip", "gunzip", "bunzip2", "unlzma", "unxz", "zgz", "uncompress", "zcat", "gzcat"]
+
+pub fn dl3010(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem { code: "DL3010", severity: .Info, message: "Use `ADD` for extracting archives into an image" }
+    let archives: Vec<(u64, str)> = []
+    let extracted: Vec<u64> = []
+    for s in d.steps {
+        match s.instruction {
+            // Findings of earlier stages are lost, as in hadolint.
+            .From(_) => {
+                archives = []
+                extracted = []
+            }
+            .Copy(copy) => {
+                if copy.from is .Some(_) { continue }
+                if is_archive(copy.target) {
+                    archives.push((s.line, archive_name(copy.target).to_owned()))
+                } else {
+                    for source in copy.sources {
+                        if is_archive(archive_name(source)) { archives.push((s.line, archive_name(source).to_owned())) }
+                    }
+                }
+            }
+            .Run(_) => {
+                for archive in archives {
+                    if !extracted.contains(archive.0) && s.script.any({ c => extracts(c, archive.1) }) {
+                        extracted.push(archive.0)
+                    }
+                }
+            }
+            _ => ()
+        }
+    }
+    extracted.sort()
+    [problem.at(line) for line in extracted]
+}
+
+priv fn is_archive(path: view str) -> bool {
+    let name = drop_quotes(path)
+    EXTENSIONS.any { e => name.ends_with(e) }
+}
+
+/// The text after the last slash or backslash.
+priv fn archive_name(path: str) -> view str {
+    let name = drop_quotes(path)
+    let from = name.len()
+    while from > 0 && name.byte(from - 1) != '/' && name.byte(from - 1) != '\\' { from -= 1 }
+    name[from..]
+}
+
+priv fn extracts(c: Command, archive: str) -> bool {
+    let unpacks = if c.name == "tar" {
+        c.args.any { a =>
+            a.text == "--extract" || a.text == "--get" || (a.text.starts_with("-") && a.text.contains("x"))
+        }
+    } else {
+        is_any_of(c.name, UNZIPPERS)
+    }
+    unpacks && c.plain_args().any { a => archive_name(a) == archive }
+}

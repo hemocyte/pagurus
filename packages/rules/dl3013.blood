@@ -1,0 +1,50 @@
+/// DL3013: `pip install` without versions.
+namespace rules
+
+pub fn dl3013(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3013",
+        severity: .Warning,
+        message: "Pin versions in pip. Instead of `pip install <package>` use `pip install <package>==<version>` or `pip install --requirement <requirements file>`",
+    }
+    d.both { steps => problem.where_command(steps, forgets_pip_version) }
+}
+
+priv fn forgets_pip_version(c: Command) -> bool {
+    if !c.is_pip_install() || c.has_flag(["constraint", "c"]) { return false }
+    if c.has_arg("--requirement") || c.has_arg("-r") || c.has_arg(".") { return false }
+    pip_packages(c).any { p => !is_pinned_pip_package(p) }
+}
+
+/// The arguments after `install` that name packages.
+priv fn pip_packages(c: Command) -> Vec<str> {
+    let args = c.without_values([
+        "abi", "b", "build", "e", "editable", "extra-index-url", "f", "find-links", "i", "index-url", "implementation",
+        "no-binary", "only-binary", "platform", "prefix", "progress-bar", "proxy", "python", "python-version", "root",
+        "root-user-action", "src", "t", "target", "trusted-host", "upgrade-strategy",
+    ]).plain_args()
+    let from: u64 = 0
+    while from < args.len() && args[from] != "install" { from += 1 }
+    while from < args.len() && args[from] == "install" { from += 1 }
+    args.slice(from, args.len())
+}
+
+priv fn is_pinned_pip_package(package: str) -> bool {
+    for symbol in ["==", ">", "<", "!=", "~="] {
+        if package.contains(symbol) { return true }
+    }
+    if package.ends_with(".whl") || package.ends_with(".tar.gz") { return true }
+    // A version control URL has to name a revision. Other paths are local.
+    if is_vcs_url(package) { package.contains("@") } else { package.contains("/") }
+}
+
+priv fn is_vcs_url(package: str) -> bool {
+    let schemes = [
+        "git", "hg+file", "hg+http", "hg+ssh", "hg+static-http", "svn", "bzr+http", "bzr+ssh", "bzr+sftp", "bzr+ftp",
+        "bzr+lp",
+    ]
+    for s in schemes {
+        if package.starts_with(s) { return true }
+    }
+    false
+}

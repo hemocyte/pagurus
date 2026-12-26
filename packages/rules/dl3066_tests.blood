@@ -1,0 +1,67 @@
+// Converted by scripts/port-tests from DL3066Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3066: ok: numeric UID" {
+    check_catches_not("DL3066", lines(["FROM foo:bar", "USER 1234"]))
+}
+
+test "DL3066: ok: numeric UID and GID" {
+    check_catches_not("DL3066", lines(["FROM foo:bar", "USER 1234:5678"]))
+}
+
+test "DL3066: not ok: non-numeric UID" {
+    check_catches("DL3066", lines(["FROM foo:bar", "USER foobar"]))
+}
+
+test "DL3066: not ok: non-numeric UID and GID" {
+    check_catches("DL3066", lines(["FROM foo:bar", "USER foobar:barfoo"]))
+}
+
+test "DL3066: ok: UID is non-numeric, but is a defined ARG" {
+    check_catches_not("DL3066", lines(["ARG APP_UID", "FROM foobar:barfoo", "USER $${APP_UID}"]))
+}
+
+test "DL3066: ok: UID is non-numeric in any but last build stage" {
+    check_catches_not("DL3066", lines([
+        "FROM foo:bar AS build",
+        "USER foobar",
+        "FROM foobar:barfoo",
+        "USER 1234",
+    ]))
+}
+
+test "DL3066: not ok: UID is numeric not in last build stage" {
+    check_catches("DL3066", lines([
+        "FROM foo:bar AS build",
+        "USER 1234",
+        "FROM foobar:barfoo",
+        "USER foobar",
+    ]))
+}
+
+test "DL3066: ok: UID is non-numeric but USER with numeric UID follows" {
+    check_catches_not("DL3066", lines(["FROM foo:bar", "USER foobar", "USER 1234"]))
+}
+
+test "DL3066: not ok: UID is numeric but USER with non-numeric UID follows" {
+    check_catches("DL3066", lines(["FROM foo:bar", "USER 1234", "USER foobar"]))
+}
+
+test "DL3066: ok: UID and GID are non-numeric, but are defined ENVs" {
+    check_catches_not("DL3066", "ENV APP_UID=1000\nUSER $$APP_UID")
+    check_catches_not("DL3066", "ENV USER_UID=1000 USER_GID=1000\nUSER $${USER_UID}:$${USER_GID}")
+    check_on_build_catches_not("DL3066", "ENV APP_UID=1000\nUSER $$APP_UID")
+}
+
+test "DL3066: not ok: UID is a variable that isn't defined" {
+    check_catches("DL3066", "ENV APP_UID=1000\nUSER $$OTHER_UID")
+    check_on_build_catches("DL3066", "ENV APP_UID=1000\nUSER $$OTHER_UID")
+}
+
+test "DL3066: not ok: unbraced UID variable extends an ARG name" {
+    check_catches("DL3066", "FROM scratch\nARG APP_UID\nUSER \"$$APP_UID_OTHER\"")
+}
+
+test "DL3066: not ok: unbraced UID variable extends an ENV name" {
+    check_catches("DL3066", "FROM scratch\nENV APP_UID=1000\nUSER $$APP_UID2")
+}

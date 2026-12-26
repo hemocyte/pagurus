@@ -1,0 +1,15 @@
+// Converted by scripts/port-tests from DL3024Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3024: warn on duplicate aliases" {
+    check_catches("DL3024", lines([
+        "FROM node as foo",
+        "RUN something",
+        "FROM scratch as foo",
+        "RUN something",
+    ]))
+}
+
+test "DL3024: don't warn on unique aliases" {
+    check_catches_not("DL3024", lines(["FROM scratch as build", "RUN foo", "FROM node as run", "RUN baz"]))
+}

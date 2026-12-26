@@ -1,0 +1,92 @@
+// Converted by scripts/port-tests from DL3070Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3070: pinned install is accepted caret constraint" {
+    check_catches_not("DL3070", "RUN pie install xdebug/xdebug:^3.4")
+    check_on_build_catches_not("DL3070", "RUN pie install xdebug/xdebug:^3.4")
+}
+
+test "DL3070: pinned install is accepted exact version" {
+    check_catches_not("DL3070", "RUN pie install xdebug/xdebug:3.4.1")
+    check_on_build_catches_not("DL3070", "RUN pie install xdebug/xdebug:3.4.1")
+}
+
+test "DL3070: pinned install is accepted constraint with stability" {
+    check_catches_not("DL3070", "RUN pie install xdebug/xdebug:^3.4@alpha")
+    check_on_build_catches_not("DL3070", "RUN pie install xdebug/xdebug:^3.4@alpha")
+}
+
+test "DL3070: pinned install is accepted bare stability constraint" {
+    check_catches_not("DL3070", "RUN pie install xdebug/xdebug:@alpha")
+    check_on_build_catches_not("DL3070", "RUN pie install xdebug/xdebug:@alpha")
+}
+
+test "DL3070: pinned install is accepted dev branch pinned to a commit" {
+    check_catches_not("DL3070", "RUN pie install foo/bar:dev-main#07f454ad797c3065")
+    check_on_build_catches_not("DL3070", "RUN pie install foo/bar:dev-main#07f454ad797c3065")
+}
+
+test "DL3070: build and download subcommands are checked too build without a constraint is flagged" {
+    check_catches("DL3070", "RUN pie build xdebug/xdebug")
+    check_on_build_catches("DL3070", "RUN pie build xdebug/xdebug")
+}
+
+test "DL3070: build and download subcommands are checked too build with a constraint is pinned" {
+    check_catches_not("DL3070", "RUN pie build xdebug/xdebug:^3.4")
+    check_on_build_catches_not("DL3070", "RUN pie build xdebug/xdebug:^3.4")
+}
+
+test "DL3070: build and download subcommands are checked too download without a constraint is flagged" {
+    check_catches("DL3070", "RUN pie download xdebug/xdebug")
+    check_on_build_catches("DL3070", "RUN pie download xdebug/xdebug")
+}
+
+test "DL3070: build and download subcommands are checked too download with a constraint is pinned" {
+    check_catches_not("DL3070", "RUN pie download xdebug/xdebug:^3.4")
+    check_on_build_catches_not("DL3070", "RUN pie download xdebug/xdebug:^3.4")
+}
+
+test "DL3070: unpinned install is flagged no constraint" {
+    check_catches("DL3070", "RUN pie install xdebug/xdebug")
+    check_on_build_catches("DL3070", "RUN pie install xdebug/xdebug")
+}
+
+test "DL3070: unpinned install is flagged one pinned and one unpinned package" {
+    check_catches("DL3070", "RUN pie install foo/bar:^1.0 baz/qux")
+    check_on_build_catches("DL3070", "RUN pie install foo/bar:^1.0 baz/qux")
+}
+
+test "DL3070: multiple packages all pinned two pinned packages" {
+    check_catches_not("DL3070", "RUN pie install foo/bar:^1.0 baz/qux:~2.3")
+    check_on_build_catches_not("DL3070", "RUN pie install foo/bar:^1.0 baz/qux:~2.3")
+}
+
+test "DL3070: project-wide install with no package is not flagged install with no argument" {
+    check_catches_not("DL3070", "RUN pie install")
+    check_on_build_catches_not("DL3070", "RUN pie install")
+}
+
+test "DL3070: project-wide install with no package is not flagged install with only the --no-dev flag" {
+    check_catches_not("DL3070", "RUN pie install --no-dev")
+    check_on_build_catches_not("DL3070", "RUN pie install --no-dev")
+}
+
+test "DL3070: flag values are not treated as packages with-php-config value with a pinned package" {
+    check_catches_not("DL3070", "RUN pie install --with-php-config=/usr/bin/php-config7.2 a/b:^3.4")
+    check_on_build_catches_not("DL3070", "RUN pie install --with-php-config=/bin/php-config a/b:^3.4")
+}
+
+test "DL3070: flag values are not treated as packages select value containing a slash does not mask an unpinned package" {
+    check_catches("DL3070", "RUN pie install --select redis=phpredis/phpredis a/b")
+    check_on_build_catches("DL3070", "RUN pie install --select redis=phpredis/phpredis a/b")
+}
+
+test "DL3070: other pie subcommands are ignored info is not checked" {
+    check_catches_not("DL3070", "RUN pie info xdebug/xdebug")
+    check_on_build_catches_not("DL3070", "RUN pie info xdebug/xdebug")
+}
+
+test "DL3070: other pie subcommands are ignored upgrade is not checked" {
+    check_catches_not("DL3070", "RUN pie upgrade")
+    check_on_build_catches_not("DL3070", "RUN pie upgrade")
+}

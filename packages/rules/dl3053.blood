@@ -1,0 +1,68 @@
+/// DL3053: labels that aren't a time.
+namespace rules
+
+pub fn dl3053(d: Dockerfile, settings: Settings) -> Vec<Finding> {
+    bad_labels(
+        d,
+        settings.labels_of(.Rfc3339),
+        "DL3053",
+        { name => "Label `$name` is not a valid time format - must conform to RFC3339." },
+        { value => !is_time(value) },
+    )
+}
+
+/// Whether a text is a time such as `2024-02-29T10:00:00.5+01:00`, as Haskell's
+/// `time` reads it: years of any length, letters in either case and white space
+/// around it.
+priv fn is_time(text: str) -> bool {
+    let chars = [c for c: u32 in strip(text).chars()]
+    let at: u64 = 0
+    let negative = is_at(chars, 0, '-')
+    if negative { at = 1 }
+    let year_start = at
+    // The year modulo 400 is enough to know its leap days.
+    let year: u64 = 0
+    while at < chars.len() && is_digit(chars[at]) {
+        year = (year * 10 + (chars[at] - '0').to_u64()) % 400
+        at += 1
+    }
+    if at == year_start || !is_at(chars, at, '-') { return false }
+    let numbers: Vec<u64> = []
+    let marks: Vec<u32> = ['-', '-', 'T', ':', ':']
+    for mark in marks {
+        let same = at < chars.len() && (chars[at] == mark || (mark == 'T' && chars[at] == 't'))
+        if !same { return false }
+        match two_digits(chars, at + 1) {
+            .Some(n) => numbers.push(n)
+            .None => return false
+        }
+        at += 3
+    }
+    let (month, day) = (numbers[0], numbers[1])
+    if month < 1 || month > 12 || day < 1 || day > days_in(year, month) { return false }
+    if numbers[2] > 23 || numbers[3] > 59 || numbers[4] > 60 { return false }
+    if is_at(chars, at, '.') {
+        at += 1
+        while at < chars.len() && is_digit(chars[at]) { at += 1 }
+    }
+    if at >= chars.len() { return false }
+    if chars[at] == 'Z' || chars[at] == 'z' { return at + 1 == chars.len() }
+    if chars[at] != '+' && chars[at] != '-' { return false }
+    if two_digits(chars, at + 1) is .None { return false }
+    at += 3
+    if is_at(chars, at, ':') { at += 1 }
+    two_digits(chars, at) is .Some(_) && at + 2 == chars.len()
+}
+
+priv fn two_digits(chars: Vec<u32>, at: u64) -> Option<u64> {
+    if at + 1 >= chars.len() || !is_digit(chars[at]) || !is_digit(chars[at + 1]) { return .None }
+    .Some(((chars[at] - '0') * 10 + chars[at + 1] - '0').to_u64())
+}
+
+priv fn days_in(year: u64, month: u64) -> u64 {
+    match month {
+        2 => if year % 4 == 0 && (year % 100 != 0 || year == 0) { 29 } else { 28 }
+        4 | 6 | 9 | 11 => 30
+        _ => 31
+    }
+}

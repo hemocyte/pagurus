@@ -1,0 +1,105 @@
+# Contributing
+
+Hemolint does what hadolint 2.17.0 does, byte for byte. So a rule that hadolint doesn't have, or a better
+message, belongs in [hadolint](https://github.com/hadolint/hadolint) first. These help most here:
+
+- a Dockerfile or command line for which the two differ, in
+  [an issue](https://github.com/mschieller/hemolint/issues/new?template=differs.yml)
+- a fix for such a difference
+- less time or memory for the same output
+
+[Limulus](https://github.com/mschieller/limulus) finds the problems with an `SC` code. If `limulus` and
+`shellcheck` differ on the script alone, please report it
+[there](https://github.com/mschieller/limulus/issues/new?template=differs.yml). If they agree on it, or if you
+aren't sure, report it here.
+
+## Set up
+
+You need Linux on x86-64 or arm64, or a Mac with Apple silicon, and these:
+
+- Blood 0.0.23, which its [install script](https://github.com/anomalyco/blood/tree/v0.0.23/tools/install) can
+  get for you
+- `clang`, `git`, `curl` and Python 3.11 or newer
+- for `scripts/benchmark` and the full check, Linux and GNU `time` in `/usr/bin/time`
+
+`scripts/check --quick` downloads everything else to `.tools/`: hadolint's program and source, and the
+Dockerfiles to compare on. Each download is pinned by its checksum or commit. The first run takes a few minutes,
+and later ones about one.
+
+## Make a change
+
+1. Run `scripts/build` and try your change with `build/hemolint`.
+2. Add a test beside the code. A difference from hadolint needs a Dockerfile that shows it.
+3. Run `scripts/check --quick`.
+4. Open a pull request. Its title becomes the commit message, so it has to be a
+   [conventional commit](https://www.conventionalcommits.org): `fix: ...`, `feat: ...`, `perf: ...`,
+   `docs: ...`, `test: ...`, `refactor: ...`, `build: ...`, `ci: ...`, `chore: ...`, `style: ...` or
+   `revert: ...`. A `!` before the colon marks a breaking change.
+
+CI runs the quick check on every platform. If you haven't contributed before, or aren't a collaborator, it
+waits for a maintainer to approve the run.
+
+If the comparison finds a difference, assume that Hemolint is wrong. Please don't weaken a test or widen
+[known-differences.toml](docs/known-differences.toml) to get past it. An entry there needs a cause in
+hadolint's source and evidence.
+
+Never build or run a Dockerfile from the corpus. They're other people's, and Hemolint only reads them.
+
+## Where things are
+
+```
+Dockerfile ─► dockerfile ─► rules ─► report ─► standard output or files
+                              │
+                              └─► limulus and shell, from Limulus
+```
+
+| Package | What it does |
+| --- | --- |
+| [dockerfile](packages/dockerfile) | Turns text into a list of instructions with line numbers. It knows nothing about rules. |
+| [rules](packages/rules) | The `DL` rules, one file each with its tests beside it. [shellcheck.blood](packages/rules/shellcheck.blood) gives the scripts to Limulus. |
+| [report](packages/report) | The output formats, one file each. |
+| [config](packages/config) | The command line, environment variables, config files and completion. |
+| [hemolint](packages/hemolint) | The program. Only this package reads and writes files. |
+| [probe](packages/probe) | A development tool for `scripts/compare-shell`. |
+
+- [docs/decisions.md](docs/decisions.md) has the reasons behind the design.
+- [docs/blood-issues.md](docs/blood-issues.md) has the problems with Blood that the code works around.
+- [docs/upstream-tests.md](docs/upstream-tests.md) accounts for each of hadolint's own tests.
+- [docs/releasing.md](docs/releasing.md) explains versions and releases.
+
+## Checks
+
+| Command | What it does |
+| --- | --- |
+| `scripts/check` | Everything below, which takes about ten minutes. `--quick` does a part of the comparisons, and `--job 2/4` the second of four parts of everything. |
+| `blood check`, `blood lint`, `blood test` | Types, lints and unit tests |
+| `scripts/check-version` | Whether all files have the same version, and all packages of Limulus come from one version |
+| `scripts/check-workflows` | actionlint and zizmor on the GitHub workflows, and ShellCheck on the shell scripts here |
+| `scripts/port-tests --check` | Whether the tests that are converted from hadolint's are up to date |
+| `scripts/test-program` | Whether the program works alone, with an empty `PATH`, and can't start other programs |
+| `scripts/test-limits` | Extremely nested and long Dockerfiles |
+| `scripts/test-clone` | Builds a new clone with an empty Blood cache. It takes the last commit, so commit first. |
+| `scripts/compare` | Compares with hadolint on the corpus, `--held-out` also on the files that are set aside, `--mutate N` on random changes, `--cases` on command lines, config files and environments |
+| `scripts/compare-shell` | Whether Limulus's parser accepts the same scripts as ShellCheck |
+| `scripts/benchmark` | Speed and memory next to hadolint, `--against FILE` also next to another build of Hemolint |
+
+CI does the full check every night and for each release.
+
+## A newer Limulus
+
+Dependabot doesn't know Blood's packages, so this is done by hand:
+
+1. Read the [release notes](https://github.com/mschieller/limulus/releases), and look up which version of Blood the
+   new version needs. If it's another one, change that here too, as
+   [docs/releasing.md](docs/releasing.md#dependencies-of-the-workflows) describes.
+2. Change the tag in [packages/rules/package.blood](packages/rules/package.blood) and
+   [packages/probe/package.blood](packages/probe/package.blood). `limulus`, `shell` and `unicode` have to come from the
+   same tag, and `scripts/check-version` fails if they don't.
+3. Run `blood pkg lock`, which writes the new commits to `package.lock`.
+4. Run `scripts/check`. If the new version follows a newer ShellCheck than the one in hadolint 2.17.0, the
+   comparison fails. Then wait for a hadolint that has it too.
+
+## A newer hadolint
+
+Change the versions, commits and checksums in `scripts/setup`, run `scripts/port-tests`, which converts the new
+tests, and then `scripts/check`, which shows what differs.

@@ -1,0 +1,22 @@
+// Converted by scripts/port-tests from DL3046Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3046: ok with `useradd` alone" {
+    check_catches_not("DL3046", "RUN useradd luser")
+}
+
+test "DL3046: ok with `useradd` short uid" {
+    check_catches_not("DL3046", "RUN useradd -u 12345 luser")
+}
+
+test "DL3046: ok with `useradd` long uid and flag `-l`" {
+    check_catches_not("DL3046", "RUN useradd -l -u 123456 luser")
+}
+
+test "DL3046: ok with `useradd` and just flag `-l`" {
+    check_catches_not("DL3046", "RUN useradd -l luser")
+}
+
+test "DL3046: warn when `useradd` and long uid without flag `-l`" {
+    check_catches("DL3046", "RUN useradd -u 123456 luser")
+}

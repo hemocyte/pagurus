@@ -1,0 +1,17 @@
+// Converted by scripts/port-tests from DL3004Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3004: sudo" {
+    check_catches("DL3004", "RUN sudo apt-get update")
+    check_on_build_catches("DL3004", "RUN sudo apt-get update")
+}
+
+test "DL3004: install sudo" {
+    check_catches_not("DL3004", "RUN apt-get install sudo")
+    check_on_build_catches_not("DL3004", "RUN apt-get install sudo")
+}
+
+test "DL3004: sudo chained programs" {
+    check_catches("DL3004", "RUN apt-get update && sudo apt-get install")
+    check_on_build_catches("DL3004", "RUN apt-get update && sudo apt-get install")
+}

@@ -1,0 +1,97 @@
+/// The order of findings.
+///
+/// hadolint sorts findings by line with `unstableSort` from Haskell's `containers`,
+/// which mixes up findings on the same line in a way that depends on the shape of its
+/// finger tree. Reports have to list them the same way, so this follows the
+/// algorithm of `containers` 0.7: a pairing heap built from a sequence made by
+/// appending one item at a time.
+namespace hemolint
+
+/// All heaps over the items, each named by the item at its top. The children of an item
+/// are a linked list with the newest first.
+priv struct Heaps {
+    lines: Vec<u64>
+    newest_child: Vec<u64>
+    /// The child that the same parent got before this one.
+    older: Vec<u64>
+}
+
+/// Stands for no item.
+priv const NONE: u64 = std.u64.MAX
+
+/// Positions of the items in the order of their lines.
+pub fn order_by_line(lines: Vec<u64>) -> Vec<u64> {
+    let len = lines.len()
+    let all = [i for i in 0..len]
+    if len < 2 { return all }
+    let heaps = Heaps { lines: lines.clone(), newest_child: [NONE for _ in 0..len], older: [NONE for _ in 0..len] }
+    let out: Vec<u64> = Vec.with_capacity(len)
+    let children: Vec<u64> = []
+    let top = heaps.combined(all)
+    while top != NONE {
+        out.push(top)
+        top = heaps.without_top(top, mut children)
+    }
+    out
+}
+
+/// Makes one heap of two: the one with the later line becomes a child of the other.
+priv fn Heaps.merge(mut h: Heaps, a: u64, b: u64) -> u64 {
+    let top = a
+    let child = b
+    if h.lines[a] > h.lines[b] {
+        top = b
+        child = a
+    }
+    h.older[child] = h.newest_child[top]
+    h.newest_child[top] = child
+    top
+}
+
+/// Folds a finger tree with these items, at least one. Appending to one keeps the first
+/// item apart and gathers the last ones in a digit of at most four. The fifth pushes the
+/// first three down as a node, into a finger tree of nodes.
+priv fn Heaps.combined(mut h: Heaps, items: Vec<u64>) -> u64 {
+    if items.len() == 1 { return items[0] }
+    let nodes: Vec<u64> = []
+    let from: u64 = 1
+    while items.len() - from > 4 {
+        nodes.push(h.folded(items, from, from + 3))
+        from += 3
+    }
+    let last = h.folded(items, from, items.len())
+    let ends = h.merge(items[0], last)
+    if nodes.is_empty() { return ends }
+    let middle = h.combined(nodes)
+    h.merge(ends, middle)
+}
+
+priv fn Heaps.folded(mut h: Heaps, items: Vec<u64>, from: u64, to: u64) -> u64 {
+    let out = items[from]
+    for i in from + 1..to { out = h.merge(out, items[i]) }
+    out
+}
+
+/// The rest of a heap: its children merged in pairs, the pairs from the oldest on.
+/// `children` is space to work in.
+priv fn Heaps.without_top(mut h: Heaps, top: u64, mut children: Vec<u64>) -> u64 {
+    children.clear()
+    let next = h.newest_child[top]
+    while next != NONE {
+        children.push(next)
+        next = h.older[next]
+    }
+    let left = children.len()
+    let out = NONE
+    // Pairs start at the newest, so an odd number leaves the oldest alone.
+    if left % 2 == 1 {
+        left -= 1
+        out = children[left]
+    }
+    while left > 0 {
+        let pair = h.merge(children[left - 2], children[left - 1])
+        out = if out == NONE { pair } else { h.merge(pair, out) }
+        left -= 2
+    }
+    out
+}

@@ -1,0 +1,638 @@
+/// A small parser engine with megaparsec's failure semantics.
+///
+/// hadolint prints megaparsec's parse errors word for word, so which token is
+/// "unexpected" and which are "expected" has to come out the same. That follows
+/// from four rules, which every combinator here keeps:
+///
+/// - A parser that fails after moving `pos` has consumed input, and alternatives
+///   are not tried. `attempt` undoes the move.
+/// - Of two errors the one further into the input wins. At the same offset their
+///   expectations merge, and an error with a written message beats a plain one.
+/// - A parser that succeeds without consuming leaves hints: what it would also
+///   have accepted. They join the next error raised at that point.
+/// - `label` replaces expectations at its own start and nothing deeper.
+///
+/// A parser is a function from `mut Parser` to `Option`, where `.None` is a
+/// failure whose details are in `Parser.failure`. Collecting details is slow and
+/// only needed for files that don't parse, so it happens only while `explain` is
+/// set. `dockerfile.parse` parses once without and, on failure, once more with it.
+/// Without it only `pos` and the result count, and the combinators touch nothing else.
+namespace dockerfile
+
+/// Something a parser met or expected. The order of the variants is the order
+/// megaparsec prefers them in when two errors disagree on what was unexpected.
+@derive(Eq, Ord)
+pub enum Item {
+    Tokens { text: str }
+    Label { text: str }
+    End
+}
+
+/// A failure with its own message. `rank` orders messages of different kinds.
+@derive(Eq, Ord)
+pub struct Message {
+    pub rank: u8
+    pub text: str
+}
+
+/// Where parsing failed and why. `messages` is empty for a plain mismatch.
+@derive(Default)
+pub struct Failure {
+    pub offset: u64 = 0
+    pub unexpected: Option<Item> = .None
+    pub expected: Vec<Item> = []
+    pub messages: Vec<Message> = []
+}
+
+pub struct Parser {
+    pub source: Vec<u32>
+    /// The escape character: `\` unless a pragma says otherwise.
+    pub escape: u32
+    pub pos: u64 = 0
+    pub explain: bool = false
+    pub hints: Vec<Item> = []
+    pub failure: Failure = Failure {}
+    /// Where the current instruction starts, and the one before it.
+    pub instruction: u64 = 0
+    pub before: u64 = 0
+    /// What the combinators being run have set aside, innermost last.
+    priv nested: Vec<Nested> = []
+    /// The line `line_pos` is on. Lines are counted as parsing advances.
+    priv line: u64 = 1
+    priv line_pos: u64 = 0
+}
+
+pub fn Parser.new(move source: Vec<u32>, escape: u32) -> Parser {
+    Parser { source: move source, escape }
+}
+
+/// The source between two offsets.
+pub fn Parser.text(p: Parser, from: u64, to: u64) -> str {
+    let out = ""
+    out.reserve(to - from)
+    p.copy_text(from, to, mut out)
+    out
+}
+
+/// Adds the source between two offsets to `out`.
+pub fn Parser.copy_text(p: Parser, from: u64, to: u64, mut out: str) {
+    let rest: [u32] = p.source.view_of()[from..to]
+    while rest.len > 0 {
+        let some = rest[..std.num.min(rest.len, 64)]
+        rest = rest[some.len..]
+        // Nearly all text is ASCII, which is much faster to add in blocks.
+        let block: [u8; 64] = [0; 64]
+        let bits: u32 = 0
+        for i in 0..some.len {
+            bits |= some[i]
+            block[i] = (some[i] & 0x7f).to_u8()
+        }
+        let ascii = if bits < 128 { (try out.push_utf8(block[..some.len])).is_ok() } else { false }
+        if !ascii { for c in some { std.text.push_scalar(mut out, c) } }
+    }
+}
+
+pub fn Parser.at_end(p: Parser) -> bool { p.pos >= p.source.len() }
+
+/// Whether the next character is `c`.
+@inline
+pub fn Parser.sees(p: Parser, c: u32) -> bool { !p.at_end() && p.source[p.pos] == c }
+
+/// The 1-based line of the current position. Positions asked for must not go back.
+@overflow(wrap)
+pub fn Parser.current_line(mut p: Parser) -> u64 {
+    // Counted without checks for overflow, so that it takes several characters at a time.
+    let ends: u64 = 0
+    for c in p.source.view_of()[p.line_pos..p.pos] { ends += if c == '\n' { 1 } else { 0 } }
+    p.line += ends
+    p.line_pos = p.pos
+    p.line
+}
+
+// Failures
+
+priv fn join(mut into: Failure, move other: Failure) {
+    if into.offset < other.offset {
+        into = other
+        return
+    }
+    if into.offset > other.offset { return }
+    let plain = into.messages.is_empty()
+    if plain != other.messages.is_empty() {
+        if plain { into = other }
+        return
+    }
+    if !plain {
+        into.messages.append_move(move other.messages)
+        return
+    }
+    into.expected.append_move(move other.expected)
+    if other.unexpected is .Some(theirs) {
+        let keep = if into.unexpected is .Some(ours) { ours >= theirs } else { false }
+        if !keep { into.unexpected = .Some(theirs.clone()) }
+    }
+}
+
+/// Fails with what was found here instead of `expected`.
+priv fn mismatch(mut p: Parser, move unexpected: Item, move expected: Option<Item>) {
+    let all = std.mem.take(mut p.hints)
+    if expected is .Some(item) { all.push(item.clone()) }
+    p.failure = Failure { offset: p.pos, unexpected: .Some(move unexpected), expected: move all }
+}
+
+/// What the input holds here, up to `len` characters.
+priv fn found(p: Parser, len: u64) -> Item {
+    if p.at_end() { return .End }
+    .Tokens(p.text(p.pos, std.num.min(p.pos + len, p.source.len())))
+}
+
+/// Fails with a message at the current position.
+pub fn Parser.fail_with<T>(mut p: Parser, rank: u8, text: str) -> Option<T> {
+    if p.explain {
+        p.failure = Failure { offset: p.pos, messages: [Message { rank, text: text.clone() }] }
+    }
+    .None
+}
+
+/// megaparsec's `fail`.
+pub fn Parser.refuse<T>(mut p: Parser, text: str) -> Option<T> { p.fail_with<T>(0, text) }
+
+// Single tokens and runs
+
+@inline
+pub fn Parser.satisfy(mut p: Parser, accept: u32 -> bool from { accept }) -> Option<u32> {
+    if !p.at_end() {
+        let c = p.source[p.pos]
+        if accept(c) {
+            p.pos += 1
+            if p.explain { p.hints = [] }
+            return .Some(c)
+        }
+    }
+    if p.explain { mismatch(mut p, found(p, 1), .None) }
+    .None
+}
+
+pub fn Parser.char(mut p: Parser, want: u32) -> Option<u32> {
+    if !p.at_end() && p.source[p.pos] == want {
+        p.pos += 1
+        if p.explain { p.hints = [] }
+        return .Some(want)
+    }
+    if p.explain {
+        mismatch(mut p, found(p, 1), .Some(Item.Tokens(std.text.from_scalar(want))))
+    }
+    .None
+}
+
+/// Lower case for the comparison that ignores case. `ſ` and the Kelvin sign fold
+/// to ASCII letters, which is why this isn't an ASCII comparison.
+priv fn fold(c: u32) -> u32 {
+    if c < 128 { return if c >= 'A' && c <= 'Z' { c + 32 } else { c } }
+    if c == 0x17f { return 's' }
+    if c == 0x212a { return 'k' }
+    c
+}
+
+priv fn literal(mut p: Parser, want: str, ignore_case: bool) -> Option<()> {
+    let at = p.pos
+    for w: u32 in want.chars() {
+        let same = at < p.source.len() && (p.source[at] == w || (ignore_case && fold(p.source[at]) == fold(w)))
+        if !same {
+            if p.explain {
+                let len: u64 = 0
+                for _ in want.chars() { len += 1 }
+                mismatch(mut p, found(p, len), .Some(Item.Tokens(want.clone())))
+            }
+            return .None
+        }
+        at += 1
+    }
+    if p.explain && at > p.pos { p.hints = [] }
+    p.pos = at
+    .Some(())
+}
+
+/// Whether the next character is `want`, a lower case one, in either case.
+@inline
+pub fn Parser.starts_with(p: Parser, want: u32) -> bool { !p.at_end() && fold(p.source[p.pos]) == want }
+
+/// Exactly `want`.
+pub fn Parser.string(mut p: Parser, want: str) -> Option<()> { literal(mut p, want, false) }
+
+/// `want` in any case.
+pub fn Parser.string_fold(mut p: Parser, want: str) -> Option<()> { literal(mut p, want, true) }
+
+// `@inline` on these and on the combinators below also puts the closures they're called with
+// in place, which makes parsing a good deal faster than calling them for each character.
+
+/// Where the longest run of accepted characters from here ends.
+@inline
+priv fn run_end(p: Parser, accept: u32 -> bool from { accept }) -> u64 {
+    let at = p.pos
+    for c in p.source.view_of()[at..] {
+        if !accept(c) { break }
+        at += 1
+    }
+    at
+}
+
+/// Skips the longest run of accepted characters, possibly empty. An empty `name` leaves no hint.
+@inline
+pub fn Parser.skip_while(mut p: Parser, name: str, accept: u32 -> bool from { accept }) {
+    let start = p.pos
+    p.pos = run_end(p) { c => accept(c) }
+    if p.explain { hint_run(mut p, start, name) }
+}
+
+/// Leaves the hint that a run from `start` to here could have gone on.
+priv fn hint_run(mut p: Parser, start: u64, name: str) {
+    if p.pos > start { p.hints = [] }
+    if !name.is_empty() { p.hints.push(Item.Label(name.clone())) }
+}
+
+/// Skips the longest run of accepted characters, at least one.
+@inline
+pub fn Parser.skip_while1(mut p: Parser, name: str, accept: u32 -> bool from { accept }) -> Option<()> {
+    let start = p.pos
+    p.pos = run_end(p) { c => accept(c) }
+    if p.pos > start {
+        if p.explain { hint_run(mut p, start, name) }
+        return .Some(())
+    }
+    if p.explain {
+        mismatch(mut p, found(p, 1), if name.is_empty() { .None } else { .Some(Item.Label(name.clone())) })
+    }
+    .None
+}
+
+/// Like `skip_while`, and returns the run.
+@inline
+pub fn Parser.take_while(mut p: Parser, name: str, accept: u32 -> bool from { accept }) -> str {
+    let start = p.pos
+    p.skip_while(name) { c => accept(c) }
+    p.text(start, p.pos)
+}
+
+/// Like `skip_while1`, and returns the run.
+@inline
+pub fn Parser.take_while1(mut p: Parser, name: str, accept: u32 -> bool from { accept }) -> Option<str> {
+    let start = p.pos
+    p.skip_while1(name) { c => accept(c) }?
+    .Some(p.text(start, p.pos))
+}
+
+/// Adds the longest run of accepted characters, at least one, to `out`.
+@inline
+pub fn Parser.add_while1(
+    mut p: Parser,
+    mut out: str,
+    name: str,
+    accept: u32 -> bool from { accept },
+) -> Option<()> {
+    let start = p.pos
+    p.skip_while1(name) { c => accept(c) }?
+    p.copy_text(start, p.pos, mut out)
+    .Some(())
+}
+
+pub fn Parser.end(mut p: Parser) -> Option<()> {
+    if p.at_end() { return .Some(()) }
+    if p.explain { mismatch(mut p, found(p, 1), .Some(Item.End)) }
+    .None
+}
+
+/// Fails, naming the current character as unexpected and nothing as expected.
+pub fn Parser.unexpected<T>(mut p: Parser) -> Option<T> {
+    if p.explain { mismatch(mut p, found(p, 1), .None) }
+    .None
+}
+
+// Combinators
+
+/// What a combinator sets aside while the parsers in it run.
+@derive(Default)
+priv struct Nested {
+    start: u64 = 0
+    /// The hints from before.
+    outer: Vec<Item> = []
+    /// What the alternatives tried so far left behind, in an ordered choice.
+    hints: Vec<Item> = []
+    failure: Failure = Failure {}
+    tried: bool = false
+}
+
+priv fn begin(mut p: Parser) {
+    p.nested.push(Nested { start: p.pos, outer: std.mem.take(mut p.hints) })
+}
+
+priv fn innermost(mut p: Parser) -> Nested { p.nested.pop() ?? Nested {} }
+
+/// Puts back the hints from before a nested parser: they count until input is consumed.
+priv fn restore(mut p: Parser, start: u64, move outer: Vec<Item>, ok: bool) {
+    if p.pos != start { return }
+    if ok {
+        outer.append_move(std.mem.take(mut p.hints))
+        p.hints = outer
+    } else if p.failure.messages.is_empty() {
+        p.failure.expected.append_move(move outer)
+    }
+}
+
+/// Ends what `begin` began.
+priv fn finish(mut p: Parser, ok: bool) {
+    let Nested { start, outer, .. } = innermost(mut p)
+    restore(mut p, start, move outer, ok)
+}
+
+/// Runs `body`, and on failure goes back to where it started.
+@inline
+pub fn Parser.attempt<T>(mut p: Parser, body: (mut Parser) -> Option<T> from { body }) -> Option<T> {
+    let start = p.pos
+    if p.explain { begin(mut p) }
+    let result = body(mut p)
+    if result is .None { p.pos = start }
+    if p.explain { finish(mut p, result.is_some()) }
+    result
+}
+
+/// Names what `body` parses. Failures at its start then expect `name`; an empty
+/// name expects nothing.
+@inline
+pub fn Parser.label<T>(mut p: Parser, name: str, body: (mut Parser) -> Option<T> from { body }) -> Option<T> {
+    let start = p.pos
+    if p.explain { begin(mut p) }
+    let result = body(mut p)
+    if p.explain {
+        if result is .Some(_) {
+            if name.is_empty() {
+                p.hints = []
+            } else if p.pos == start && !p.hints.is_empty() {
+                p.hints = [Item.Label(name.clone())]
+            }
+        } else if p.pos == start && p.failure.messages.is_empty() {
+            p.failure.expected = []
+            if !name.is_empty() { p.failure.expected.push(Item.Label(name.clone())) }
+        }
+        finish(mut p, result.is_some())
+    }
+    result
+}
+
+/// Records how an alternative of a choice that began at `start` went, and answers
+/// whether the choice is over.
+@inline
+priv fn settled(mut p: Parser, start: u64, ok: bool) -> bool {
+    if p.explain { settle(mut p, ok) }
+    ok || p.pos != start
+}
+
+priv fn settle(mut p: Parser, ok: bool) {
+    let c = innermost(mut p)
+    let consumed = p.pos != c.start
+    if ok {
+        if !consumed {
+            c.hints.append_move(std.mem.take(mut p.hints))
+            p.hints = c.hints
+            restore(mut p, c.start, move c.outer, true)
+        }
+        return
+    }
+    p.hints = []
+    let now = std.mem.take(mut p.failure)
+    if !consumed && now.offset == p.pos && now.messages.is_empty() {
+        c.hints.append_cloned(now.expected)
+    }
+    if c.tried { join(mut now, std.mem.take(mut c.failure)) }
+    if consumed {
+        p.failure = now
+        return
+    }
+    c.failure = now
+    c.tried = true
+    p.nested.push(move c)
+}
+
+/// Fails with everything the alternatives expected.
+priv fn exhausted(mut p: Parser) {
+    let Nested { start, outer, failure, .. } = innermost(mut p)
+    p.failure = failure
+    restore(mut p, start, move outer, false)
+}
+
+/// The first of `count` alternatives that succeeds, each run by its index. A later
+/// one is tried only if the ones before it consumed nothing.
+@inline
+pub fn Parser.choice<T>(
+    mut p: Parser,
+    count: u64,
+    alternative: (mut Parser, u64) -> Option<T> from { alternative },
+) -> Option<T> {
+    let start = p.pos
+    if p.explain { begin(mut p) }
+    for i in 0..count {
+        let result = alternative(mut p, i)
+        if settled(mut p, start, result.is_some()) { return result }
+    }
+    if p.explain { exhausted(mut p) }
+    .None
+}
+
+/// `first`, or `second` if `first` failed without consuming.
+@inline
+pub fn Parser.either<T>(
+    mut p: Parser,
+    first: (mut Parser) -> Option<T> from { first },
+    second: (mut Parser) -> Option<T> from { second },
+) -> Option<T> {
+    let start = p.pos
+    if p.explain { begin(mut p) }
+    let a = first(mut p)
+    if settled(mut p, start, a.is_some()) { return a }
+    let b = second(mut p)
+    if settled(mut p, start, b.is_some()) { return b }
+    if p.explain { exhausted(mut p) }
+    .None
+}
+
+/// `body` or nothing. The outer `Option` is failure, the inner one absence.
+@inline
+pub fn Parser.optional<T>(mut p: Parser, body: (mut Parser) -> Option<T> from { body }) -> Option<Option<T>> {
+    let start = p.pos
+    if p.explain { begin(mut p) }
+    let result = body(mut p)
+    if settled(mut p, start, result.is_some()) {
+        if result is .None { return .None }
+        return .Some(result)
+    }
+    let _ = settled(mut p, start, true)
+    .Some(.None)
+}
+
+/// `body` until it fails without consuming.
+pub fn Parser.many<T>(mut p: Parser, body: (mut Parser) -> Option<T> from { body }) -> Option<Vec<T>> {
+    let out: Vec<T> = []
+    while true {
+        let next = p.optional(body)?
+        match move next {
+            .Some(x) => out.push(move x)
+            .None => return .Some(out)
+        }
+    }
+    .Some(out)
+}
+
+/// The text that `body` adds to until it fails without consuming, possibly none.
+@inline
+pub fn Parser.build(mut p: Parser, body: (mut Parser, mut str) -> Option<()> from { body }) -> Option<str> {
+    let out = ""
+    p.extend(mut out) { p, out => body(mut p, mut out) }?
+    .Some(out)
+}
+
+/// Lets `body` add to `out` until it fails without consuming.
+@inline
+pub fn Parser.extend(
+    mut p: Parser,
+    mut out: str,
+    body: (mut Parser, mut str) -> Option<()> from { body },
+) -> Option<()> {
+    while true {
+        let next = p.optional { p => body(mut p, mut out) }?
+        if next is .None { break }
+    }
+    .Some(())
+}
+
+/// Like `many`, without the results.
+pub fn Parser.skip_many<T>(mut p: Parser, body: (mut Parser) -> Option<T> from { body }) -> Option<()> {
+    while p.optional(body)? is .Some(_) {}
+    .Some(())
+}
+
+/// `body` until it fails without consuming. Whether it answered true at least once.
+@inline
+pub fn Parser.any(mut p: Parser, body: (mut Parser) -> Option<bool> from { body }) -> Option<bool> {
+    let out = false
+    while true {
+        let next = p.optional { p => body(mut p) }?
+        if next is .Some(yes) { out = out || yes } else { break }
+    }
+    .Some(out)
+}
+
+/// `body` until `end` succeeds.
+pub fn Parser.many_till<T, U>(
+    mut p: Parser,
+    body: (mut Parser) -> Option<T> from { body },
+    end: (mut Parser) -> Option<U> from { end },
+) -> Option<Vec<T>> {
+    let out: Vec<T> = []
+    while p.optional(end)? is .None { out.push(body(mut p)?) }
+    .Some(out)
+}
+
+/// Runs `body` until `end` succeeds and returns the offset `end` succeeded at.
+pub fn Parser.skip_till<T, U>(
+    mut p: Parser,
+    body: (mut Parser) -> Option<T> from { body },
+    end: (mut Parser) -> Option<U> from { end },
+) -> Option<u64> {
+    let at = p.pos
+    while p.optional(end)? is .None {
+        body(mut p)?
+        at = p.pos
+    }
+    .Some(at)
+}
+
+/// `body` separated by `separator`, possibly none.
+pub fn Parser.sep_by<T, U>(
+    mut p: Parser,
+    body: (mut Parser) -> Option<T> from { body },
+    separator: (mut Parser) -> Option<U> from { separator },
+) -> Option<Vec<T>> {
+    let out: Vec<T> = []
+    match move p.optional(body)? {
+        .None => return .Some(out)
+        .Some(x) => out.push(move x)
+    }
+    out.append_move(p.many { p =>
+        let _ = separator(mut p)?
+        body(mut p)
+    }?)
+    .Some(out)
+}
+
+/// `body` separated and optionally ended by `separator`, possibly none.
+pub fn Parser.sep_end_by<T, U>(
+    mut p: Parser,
+    body: (mut Parser) -> Option<T> from { body },
+    separator: (mut Parser) -> Option<U> from { separator },
+) -> Option<Vec<T>> {
+    let out: Vec<T> = []
+    while true {
+        match move p.optional(body)? {
+            .None => return .Some(out)
+            .Some(x) => out.push(move x)
+        }
+        if p.optional(separator)? is .None { return .Some(out) }
+    }
+    .Some(out)
+}
+
+/// Like `sep_end_by`, with at least one `body`.
+pub fn Parser.sep_end_by1<T, U>(
+    mut p: Parser,
+    body: (mut Parser) -> Option<T> from { body },
+    separator: (mut Parser) -> Option<U> from { separator },
+) -> Option<Vec<T>> {
+    let out: Vec<T> = [body(mut p)?]
+    if p.optional(separator)? is .Some(_) { out.append_move(p.sep_end_by(body, separator)?) }
+    .Some(out)
+}
+
+/// Runs `body` without consuming input when it succeeds.
+@inline
+pub fn Parser.look_ahead<T>(mut p: Parser, body: (mut Parser) -> Option<T> from { body }) -> Option<T> {
+    let start = p.pos
+    if p.explain { begin(mut p) }
+    let result = body(mut p)
+    if result is .Some(_) { p.pos = start }
+    if p.explain {
+        // What `body` would also have accepted no longer counts.
+        if result is .Some(_) { p.hints = [] }
+        finish(mut p, result.is_some())
+    }
+    result
+}
+
+/// Succeeds, consuming nothing, when `body` fails.
+@inline
+pub fn Parser.not_followed_by<T>(mut p: Parser, body: (mut Parser) -> Option<T> from { body }) -> Option<()> {
+    let start = p.pos
+    if p.explain { begin(mut p) }
+    let matched = body(mut p) is .Some(_)
+    p.pos = start
+    if p.explain { p.hints = innermost(mut p).outer }
+    if matched { return p.unexpected<()>() }
+    .Some(())
+}
+
+/// Runs `body` and answers whether it succeeded. A failure keeps what it consumed.
+pub fn Parser.observe<T>(mut p: Parser, body: (mut Parser) -> Option<T> from { body }) -> Option<T> {
+    let start = p.pos
+    if p.explain { begin(mut p) }
+    let result = body(mut p)
+    if p.explain {
+        if result is .None {
+            let failure = std.mem.take(mut p.failure)
+            p.hints = []
+            if failure.offset == p.pos && failure.messages.is_empty() && p.pos == start {
+                p.hints = failure.expected
+            }
+        }
+        finish(mut p, true)
+    }
+    result
+}

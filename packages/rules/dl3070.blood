@@ -1,0 +1,23 @@
+/// DL3070: `pie install` without versions.
+namespace rules
+
+priv const COMMANDS: [str; 3] = ["install", "build", "download"]
+
+pub fn dl3070(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3070",
+        severity: .Warning,
+        message: "Pin versions in pie. Instead of `pie install <vendor>/<package>` use `pie install <vendor>/<package>:<version>`",
+    }
+    d.both_with(["pie"]) { steps => problem.where_command(steps) { c => c.name == "pie" && unpinned_pie(c) } }
+}
+
+priv fn unpinned_pie(c: Command) -> bool {
+    let args = c.without_values([
+        "with-php-config", "with-php-path", "with-phpize-path", "with-libdir", "select", "make-parallel-jobs", "j",
+        "working-dir", "d", "suppress-download-url-method",
+    ]).plain_args()
+    if args.is_empty() || !is_any_of(args[0], COMMANDS) { return false }
+    // A version is anything after a colon.
+    args.any { a => !is_any_of(a, COMMANDS) && (!a.contains(":") || before(a, ":").len() + 1 == a.len()) }
+}

@@ -1,0 +1,135 @@
+/// From the text of a Dockerfile to the findings in a report.
+namespace hemolint
+
+pub struct Results {
+    /// In the order of the sources.
+    pub files: Vec<report.Checked>
+    /// What to tell the user besides the findings.
+    pub notes: Vec<str>
+}
+
+/// A Dockerfile to check. `file` is its name in reports and `source` the one in
+/// messages about syntax.
+pub struct Source {
+    pub bytes: Vec<u8>
+    pub file: str
+    pub source: str
+}
+
+/// Starting threads takes longer than checking this many bytes of Dockerfiles.
+priv const WORTH_THREADS: u64 = 16_384
+
+/// The same for scripts, which take longer.
+priv const SCRIPTS_WORTH_THREADS: u64 = 4096
+
+/// How many files a thread takes at a time.
+priv const BATCH: u64 = 4
+
+/// Checks Dockerfiles, on every processor when there's enough to do.
+///
+/// The scripts of all files are spread by themselves, because one file can have most of them.
+pub fn lint(sources: Vec<Source>, settings: config.Config) -> Results needs { std.tasks.Tasks } {
+    let size: u64 = 0
+    for s in sources { size += s.bytes.len() }
+    // One batch with everything runs right here.
+    let batch = if size < WORTH_THREADS { std.num.max(sources.len(), 1) } else { BATCH }
+    let files = std.tasks.par_map_dynamic(sources.view_of(), batch, { s => read(s) })
+    let scripts: Vec<rules.ShellScript> = []
+    let starts: Vec<u64> = []
+    for f in mut files {
+        starts.push(scripts.len())
+        scripts.append_move(std.mem.take(mut f.ready.scripts))
+    }
+    starts.push(scripts.len())
+    let to_check: u64 = 0
+    for s in scripts { to_check += s.size() }
+    let each = if to_check < SCRIPTS_WORTH_THREADS { std.num.max(scripts.len(), 1) } else { 1 }
+    let found = std.tasks.par_map_dynamic(scripts.view_of(), each, { s => s.check() })
+    let rule_settings = settings.rule_settings()
+    let places = [i for i in 0..sources.len()]
+    let out = std.tasks.par_map_dynamic(places.view_of(), batch, { i =>
+        linted(sources[i], files[i], found.view_of()[starts[i]..starts[i + 1]], settings, rule_settings)
+    })
+    let checked: Vec<report.Checked> = Vec.with_capacity(out.len())
+    let notes: Vec<str> = []
+    out.drain_with { move l =>
+        let Linted { checked: one, notes: some } = move l
+        checked.push(one)
+        notes.append_move(some)
+    }
+    Results { files: checked, notes }
+}
+
+/// A file after parsing. With an error, `ready` is empty.
+priv struct File {
+    ready: rules.Prepared
+    error: Option<dockerfile.ParseError>
+}
+
+priv fn read(s: Source) -> File {
+    match move dockerfile.parse(dockerfile.decode(s.bytes), s.source) {
+        .Ok(tree) => File { ready: rules.prepare(move tree), error: .None }
+        .Err(error) => File { ready: rules.prepare([]), error: .Some(move error) }
+    }
+}
+
+priv struct Linted {
+    checked: report.Checked
+    notes: Vec<str>
+}
+
+priv fn linted(
+    s: Source,
+    file: File,
+    in_scripts: [Option<rules.Finding>],
+    settings: config.Config,
+    rule_settings: rules.Settings,
+) -> Linted {
+    let checked = report.Checked { file: s.file.clone(), source: s.source.clone(), error: file.error.clone() }
+    let notes: Vec<str> = []
+    if file.error is .None {
+        let outcome = rules.finish(file.ready, in_scripts, rule_settings)
+        for u in outcome.unread {
+            let why = match u.limit {
+                .Depth => "is nested too deeply"
+                .Steps => "takes too long to read"
+            }
+            notes.push("${s.file}:${u.line} The shell script $why. Rules about commands skip it.")
+        }
+        checked.findings = in_order(with_overrides(move outcome.findings, settings))
+    }
+    Linted { checked, notes }
+}
+
+/// Changes severities as configured and leaves out what's ignored.
+priv fn with_overrides(move findings: Vec<rules.Finding>, settings: config.Config) -> Vec<rules.Finding> {
+    let out = findings
+    for i in 0..out.len() {
+        let code = out[i].code
+        if settings.ignore_rules.contains(code) {
+            out[i].severity = .Ignore
+        } else if settings.error_rules.contains(code) {
+            out[i].severity = .Error
+        } else if settings.warning_rules.contains(code) {
+            out[i].severity = .Warning
+        } else if settings.info_rules.contains(code) {
+            out[i].severity = .Info
+        } else if settings.style_rules.contains(code) {
+            out[i].severity = .Style
+        }
+    }
+    out.retain { f => !(f.severity is .Ignore) }
+    out
+}
+
+priv fn in_order(findings: Vec<rules.Finding>) -> Vec<rules.Finding> {
+    [findings[i].clone() for i in order_by_line([f.line for f in findings])]
+}
+
+/// Whether the exit status is 0.
+pub fn is_success(files: Vec<report.Checked>, settings: config.Config) -> bool {
+    if settings.no_fail { return true }
+    // Those who read these formats decide for themselves.
+    if settings.formats.contains(.Codeclimate) || settings.formats.contains(.Codacy) { return true }
+    files.all { c => c.error is .None && !c.findings.any({ f => f.severity <= settings.failure_threshold }) }
+}

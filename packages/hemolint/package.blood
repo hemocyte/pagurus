@@ -1,0 +1,12 @@
+Package {
+    name: "hemolint"
+    version: "0.1.0" // x-release-please-version
+    entry: "hemolint.main"
+    caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "config", source: .Workspace },
+        Dep { name: "dockerfile", source: .Workspace },
+        Dep { name: "report", source: .Workspace },
+        Dep { name: "rules", source: .Workspace },
+    ]
+}

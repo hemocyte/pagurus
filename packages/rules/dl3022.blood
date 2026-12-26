@@ -1,0 +1,39 @@
+/// DL3022: `COPY --from` something that isn't an earlier stage.
+namespace rules
+
+pub fn dl3022(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3022",
+        severity: .Warning,
+        message: "`COPY --from` should reference a previously defined `FROM` alias",
+    }
+    let stages: i64 = 0
+    let aliases: Vec<str> = []
+    let out: Vec<Finding> = []
+    for s in d.steps {
+        match s.instruction {
+            .From(base) => {
+                stages += 1
+                if base.alias is .Some(alias) { aliases.push(alias.clone()) }
+            }
+            .Copy(copy) => {
+                if copy.from is .Some(from) && !from.contains("$$") && !drop_quotes(from).contains(":")
+                    && !aliases.contains(from) && !(stage_number(from) is .Some(n) && n < stages) {
+                    out.push(problem.at(s.line))
+                }
+            }
+            _ => ()
+        }
+    }
+    out
+}
+
+/// The number a text starts with, wrapped to 64 bits.
+priv fn stage_number(text: str) -> Option<i64> {
+    let number: Option<i64> = .None
+    for c: u32 in text.chars() {
+        if c < '0' || c > '9' { break }
+        number = .Some((number ?? 0).wrapping_mul(10).wrapping_add((c - '0').to_i64()))
+    }
+    number
+}

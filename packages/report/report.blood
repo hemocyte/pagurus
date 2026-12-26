@@ -1,0 +1,114 @@
+/// Findings and parse errors in the formats of hadolint, to the byte.
+namespace report
+
+/// The version of hadolint that reports claim to come from, so that what reads them
+/// keeps working.
+pub const HADOLINT_VERSION: str = "2.17.0"
+
+@derive(Copy, Eq, Show)
+pub enum Format {
+    Checkstyle
+    Codacy
+    Codeclimate
+    GitlabCodeclimate
+    Gnu
+    JUnit
+    Json
+    Sarif
+    SonarQube
+    Tty
+}
+
+pub fn Format.all() -> Vec<Format> {
+    [.Checkstyle, .Codacy, .Codeclimate, .GitlabCodeclimate, .Gnu, .JUnit, .Json, .Sarif, .SonarQube, .Tty]
+}
+
+/// The name of a format on the command line and in configuration files.
+pub fn Format.name(f: Format) -> str {
+    match f {
+        .Checkstyle => "checkstyle"
+        .Codacy => "codacy"
+        .Codeclimate => "codeclimate"
+        .GitlabCodeclimate => "gitlab_codeclimate"
+        .Gnu => "gnu"
+        .JUnit => "junit"
+        .Json => "json"
+        .Sarif => "sarif"
+        .SonarQube => "sonarqube"
+        .Tty => "tty"
+    }
+}
+
+pub fn Format.of_name(name: str) -> Option<Format> {
+    for f in Format.all() {
+        if f.name() == name { return .Some(f) }
+    }
+    .None
+}
+
+/// What was found in one file.
+pub struct Checked {
+    /// The path as the user gave it.
+    pub file: str
+    /// The path that parse errors name. It differs for standard input.
+    pub source: str
+    pub error: Option<dockerfile.ParseError> = .None
+    pub findings: Vec<rules.Finding> = []
+}
+
+pub struct Options {
+    pub no_color: bool = false
+    /// The path to show instead of the real one, in the formats that support it.
+    pub path_in_report: Option<str> = .None
+    /// When the program ran, for JUnit.
+    pub now: std.time.Timestamp
+}
+
+pub fn render(format: Format, files: Vec<Checked>, options: Options) -> str {
+    match format {
+        .Checkstyle => checkstyle(files, options)
+        .Codacy => codacy(files)
+        .Codeclimate => codeclimate(files, options)
+        .GitlabCodeclimate => gitlab_codeclimate(files, options)
+        .Gnu => gnu(files)
+        .JUnit => junit(files, options)
+        .Json => json(files)
+        .Sarif => sarif(files)
+        .SonarQube => sonarqube(files, options)
+        .Tty => tty(files, options)
+    }
+}
+
+/// The path to show for a file in the formats that let the user choose.
+pub fn Checked.shown(c: Checked, options: Options) -> str { (options.path_in_report ?? c.file).clone() }
+
+/// The name of a severity, which is empty for `ignore`.
+pub fn severity_text(severity: rules.Severity) -> str { if severity is .Ignore { "" } else { severity.name() } }
+
+/// The message of a parse error without the line ends after it.
+pub fn error_text(error: dockerfile.ParseError) -> str {
+    let end = error.message.len()
+    while end > 0 && error.message[..end].ends_with("\n") { end -= 1 }
+    error.message[..end].clone()
+}
+
+/// Where to write a report. The path `-` is standard output.
+@derive(Eq, Show)
+pub struct Output {
+    pub path: str
+    pub format: Format
+}
+
+/// Pairs the destinations with the formats, in order. Whichever list is shorter is
+/// filled up with standard output or the format for people.
+pub fn outputs(paths: Vec<str>, formats: Vec<Format>) -> Vec<Output> {
+    let out: Vec<Output> = []
+    for i in 0..std.num.max(std.num.max(paths.len(), formats.len()), 1) {
+        let output = Output {
+            path: if i < paths.len() { paths[i].clone() } else { "-" },
+            format: if i < formats.len() { formats[i] } else { .Tty },
+        }
+        if !out.contains(output) { out.push(output) }
+    }
+    out
+}

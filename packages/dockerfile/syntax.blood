@@ -1,0 +1,203 @@
+/// The syntax tree of a Dockerfile. It records what was written and knows nothing
+/// of the rules that read it.
+namespace dockerfile
+
+/// One instruction and the 1-based line it starts on.
+@derive(Eq, Show)
+pub struct Positioned {
+    pub line: u64
+    pub instruction: Instruction
+}
+
+@derive(Eq, Show)
+pub enum Instruction {
+    From { base: BaseImage }
+    Add { add: Add }
+    Copy { copy: Copy }
+    Run { run: Run }
+    Cmd { args: Arguments }
+    Shell { args: Arguments }
+    Entrypoint { args: Arguments }
+    User { name: str }
+    Label { pairs: Vec<Pair> }
+    Env { pairs: Vec<Pair> }
+    Stopsignal { signal: str }
+    Workdir { path: str }
+    Expose { ports: Vec<PortSpec> }
+    Volume { path: str }
+    Maintainer { name: str }
+    Arg { name: str, default: Option<str> }
+    Healthcheck { check: Healthcheck }
+    Escape { char: u32 }
+    Syntax { image: str }
+    Comment { text: str }
+    OnBuild { inner: Instruction }
+}
+
+@derive(Eq, Show, Default)
+pub struct Image {
+    pub registry: Option<str> = .None
+    pub name: str
+}
+
+@derive(Eq, Show, Default)
+pub struct BaseImage {
+    pub image: Image
+    pub tag: Option<str> = .None
+    pub digest: Option<str> = .None
+    pub alias: Option<str> = .None
+    pub platform: Option<str> = .None
+}
+
+/// `key=value`, as `ENV` and `LABEL` take them.
+@derive(Eq, Show)
+pub struct Pair {
+    pub key: str
+    pub value: str
+}
+
+/// What `RUN`, `CMD`, `ENTRYPOINT` and `SHELL` execute.
+@derive(Eq, Show)
+pub enum Arguments {
+    /// The shell form, or the body of a heredoc.
+    Text { text: str }
+    /// The exec form, `["a", "b"]`, with its elements joined by spaces.
+    List { text: str }
+}
+
+/// The text of either form.
+pub fn Arguments.text_of(a: Arguments) -> str {
+    match a {
+        .Text(text) | .List(text) => text.clone()
+    }
+}
+
+@derive(Eq, Show, Default)
+pub struct Add {
+    pub sources: Vec<str>
+    pub target: str
+    pub checksum: Option<str> = .None
+    pub chown: Option<str> = .None
+    pub chmod: Option<str> = .None
+    pub link: Option<bool> = .None
+    pub keep_git_dir: Option<bool> = .None
+    pub unpack: Option<bool> = .None
+    pub excludes: Vec<str> = []
+}
+
+@derive(Eq, Show, Default)
+pub struct Copy {
+    pub sources: Vec<str>
+    pub target: str
+    pub chown: Option<str> = .None
+    pub chmod: Option<str> = .None
+    pub link: Option<bool> = .None
+    pub parents: Option<bool> = .None
+    pub from: Option<str> = .None
+    pub excludes: Vec<str> = []
+}
+
+@derive(Copy, Eq, Ord, Show)
+pub enum Protocol {
+    Tcp
+    Udp
+}
+
+@derive(Eq, Show)
+pub enum Port {
+    /// The number wraps like the 64-bit integer hadolint keeps it in.
+    Number { number: i64, protocol: Protocol }
+    /// `$name`, with its dollar.
+    Variable { text: str }
+}
+
+@derive(Eq, Show)
+pub enum PortSpec {
+    Single { port: Port }
+    Range { first: Port, last: Port }
+}
+
+@derive(Eq, Show)
+pub enum Healthcheck {
+    None
+    Check { check: Check }
+}
+
+/// Durations are in seconds.
+@derive(Eq, Show)
+pub struct Check {
+    pub command: Arguments
+    pub interval: Option<f64> = .None
+    pub timeout: Option<f64> = .None
+    pub start_period: Option<f64> = .None
+    pub start_interval: Option<f64> = .None
+    pub retries: Option<i64> = .None
+}
+
+@derive(Eq, Show)
+pub struct Run {
+    pub args: Arguments
+    pub flags: RunFlags = RunFlags {}
+}
+
+@derive(Eq, Show, Default)
+pub struct RunFlags {
+    /// Without duplicates, in the order written.
+    pub mounts: Vec<Mount> = []
+    pub security: Option<Security> = .None
+    pub network: Option<Network> = .None
+}
+
+@derive(Copy, Eq, Show)
+pub enum Security {
+    Insecure
+    Sandbox
+}
+
+@derive(Copy, Eq, Show)
+pub enum Network {
+    None
+    Host
+    Default
+}
+
+@derive(Copy, Eq, Show)
+pub enum MountKind {
+    Bind
+    Cache
+    Tmpfs
+    Secret
+    Ssh
+}
+
+@derive(Copy, Eq, Show)
+pub enum Sharing {
+    Shared
+    Private
+    Locked
+}
+
+@derive(Copy, Eq, Show)
+pub enum Relabel {
+    Shared
+    Private
+}
+
+/// `RUN --mount=...`. The parser accepts only the options its `kind` allows.
+@derive(Eq, Show)
+pub struct Mount {
+    pub kind: MountKind
+    pub target: Option<str> = .None
+    pub source: Option<str> = .None
+    pub from: Option<str> = .None
+    pub read_only: Option<bool> = .None
+    pub relabel: Option<Relabel> = .None
+    pub sharing: Option<Sharing> = .None
+    pub id: Option<str> = .None
+    pub mode: Option<str> = .None
+    pub uid: Option<str> = .None
+    pub gid: Option<str> = .None
+    pub size: Option<str> = .None
+    pub required: Option<bool> = .None
+    pub env: Option<str> = .None
+}

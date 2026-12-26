@@ -1,0 +1,61 @@
+/// DL3006: an image without a tag.
+namespace rules
+
+pub fn dl3006(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem { code: "DL3006", severity: .Warning, message: "Always tag the version of an image explicitly" }
+    let aliases: Vec<str> = []
+    let out: Vec<Finding> = []
+    for s in d.steps {
+        if s.instruction is .From(base) {
+            let pinned = base.image.name == "scratch" || base.digest is .Some(_) || base.tag is .Some(_)
+            if !pinned && !is_previous_stage(drop_quotes(base.image.name), aliases) { out.push(problem.at(s.line)) }
+            if base.alias is .Some(alias) { aliases.push(alias.clone()) }
+        }
+    }
+    out
+}
+
+/// Whether an image names an earlier stage. One that starts with a variable may be
+/// any stage. Variables elsewhere match any text.
+priv fn is_previous_stage(image: str, aliases: Vec<str>) -> bool {
+    if image.starts_with("$$") { return true }
+    if !image.contains("$$") { return aliases.contains(image) }
+    let literals = literal_parts(image)
+    aliases.any { alias => matches_literals(literals, alias) }
+}
+
+/// The text around variables: `base-$${ARCH}-slim` gives `base-` and `-slim`.
+priv fn literal_parts(name: str) -> Vec<str> {
+    let parts = name.split("$$")
+    let out: Vec<str> = [parts[0].clone()]
+    for part in parts[1..] {
+        if part.starts_with("{") {
+            out.push(match part.find_sub_in(0, part.len(), "}") {
+                .Some(end) => part[end + 1..].clone()
+                .None => ""
+            })
+            continue
+        }
+        let end: u64 = 0
+        for c: u32 in part.chars() {
+            if !(c == '_' || unicode.is_alphanumeric(c)) { break }
+            end += std.text.from_scalar(c).len()
+        }
+        out.push(part[end..].clone())
+    }
+    out
+}
+
+/// Whether a text is made of `literals` in order, with anything in between.
+priv fn matches_literals(literals: Vec<str>, text: str) -> bool {
+    if !text.starts_with(literals[0]) { return false }
+    let rest = text[literals[0].len()..]
+    if literals.len() == 1 { return rest.is_empty() }
+    for literal in literals[1..literals.len() - 1] {
+        match rest.find_sub_in(0, rest.len(), literal) {
+            .Some(at) => rest = rest[at + literal.len()..]
+            .None => return false
+        }
+    }
+    rest.ends_with(literals[literals.len() - 1])
+}

@@ -1,0 +1,13 @@
+/// DL3001: commands that make no sense in a container.
+namespace rules
+
+priv const POINTLESS: [str; 9] = ["free", "kill", "mount", "ps", "service", "shutdown", "ssh", "top", "vim"]
+
+pub fn dl3001(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3001",
+        severity: .Info,
+        message: "For some bash commands it makes no sense running them in a Docker container like `ssh`, `vim`, `shutdown`, `service`, `ps`, `free`, `top`, `kill`, `mount`, `ifconfig`",
+    }
+    d.both_with(POINTLESS) { steps => problem.where_command(steps) { c => is_any_of(c.name, POINTLESS) } }
+}

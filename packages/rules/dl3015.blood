@@ -1,0 +1,17 @@
+/// DL3015: `apt-get install` with recommended packages.
+namespace rules
+
+pub fn dl3015(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3015",
+        severity: .Info,
+        message: "Avoid additional packages by specifying `--no-install-recommends`",
+    }
+    d.both_with(["apt-get"]) { steps =>
+        problem.where_command(steps) { c =>
+            c.runs(["apt-get"], ["install"])
+                && !c.has_flag(["no-install-recommends"])
+                && !c.has_arg("APT::Install-Recommends=false")
+        }
+    }
+}

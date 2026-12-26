@@ -1,0 +1,26 @@
+/// DL3048: label names Docker advises against.
+namespace rules
+
+pub fn dl3048(d: Dockerfile) -> Vec<Finding> {
+    Problem { code: "DL3048", severity: .Style, message: "Invalid label key." }.where_step(d.steps) { s =>
+        s.instruction is .Label(pairs) && pairs.any { p => !is_label_name(p.key) }
+    }
+}
+
+priv fn is_label_name(name: str) -> bool {
+    for reserved in ["com.docker.", "io.docker.", "org.dockerproject."] {
+        if name.starts_with(reserved) { return false }
+    }
+    if name.contains("..") || name.contains("--") { return false }
+    let first = true
+    let last: u32 = '.'
+    for c: u32 in name.chars() {
+        let letter = c >= 'a' && c <= 'z'
+        let digit = c >= '0' && c <= '9'
+        if !letter && !digit && c != '.' && c != '-' && c != '_' && c != '/' { return false }
+        if first && !letter { return false }
+        first = false
+        last = c
+    }
+    (last >= 'a' && last <= 'z') || (last >= '0' && last <= '9')
+}

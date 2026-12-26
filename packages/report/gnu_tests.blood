@@ -1,0 +1,14 @@
+// Converted by scripts/port-tests from GnuSpec.hs of hadolint. Don't edit.
+namespace report
+
+test "Gnu: print empty results" {
+    assert text_of(.Gnu, [], false) == ""
+}
+
+test "Gnu: print one failed rule" {
+    assert text_of(.Gnu, [rules.Finding { code: "DL2001", severity: .Warning, message: "test", line: 1 }], false) == "hadolint:<string>:1: DL2001 warning: test\n"
+}
+
+test "Gnu: print multiple failed rules" {
+    assert text_of(.Gnu, [rules.Finding { code: "DL2001", severity: .Warning, message: "test", line: 1 }, rules.Finding { code: "DL2003", severity: .Info, message: "test 2", line: 3 }], false) == "hadolint:<string>:1: DL2001 warning: test\nhadolint:<string>:3: DL2003 info: test 2\n"
+}

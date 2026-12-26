@@ -1,0 +1,27 @@
+/// DL3040: `dnf install` without cleaning up after it.
+namespace rules
+
+pub fn dl3040(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem { code: "DL3040", severity: .Warning, message: "`dnf clean all` missing after dnf command." }
+    d.both_with(["dnf", "microdnf"]) { steps =>
+        problem.where_step(steps) { s =>
+            s.instruction is .Run(run)
+                && (leaves_dnf_cache(s.script, "dnf") || leaves_dnf_cache(s.script, "microdnf"))
+                && !has_scratch_mount(run.flags, "/var/cache/libdnf5")
+                && !has_scratch_mount(run.flags, ".cache/libdnf5")
+        }
+    }
+}
+
+priv fn leaves_dnf_cache(script: Script, dnf: str) -> bool {
+    leaves_cache(script, { c =>
+        c.runs([dnf.clone()], ["install", "in", "upgrade", "up", "upgrade-minimal", "up-min", "reinstall", "rei"])
+    }, { c =>
+        c.runs_all(dnf, ["clean", "all"]) || c.removes_all([
+            "/var/cache/libdnf5",
+            "/var/cache/libdnf5/",
+            "/var/cache/libdnf5/*",
+            "/var/cache/libdnf5*",
+        ])
+    })
+}

@@ -1,0 +1,113 @@
+/// `HEALTHCHECK`.
+namespace dockerfile
+
+priv enum CheckFlag {
+    Interval { seconds: f64 }
+    Timeout { seconds: f64 }
+    StartPeriod { seconds: f64 }
+    StartInterval { seconds: f64 }
+    Retries { times: i64 }
+    Unknown { name: str, value: str }
+}
+
+pub fn healthcheck(mut p: Parser) -> Option<Instruction> {
+    reserved(mut p, "HEALTHCHECK")?
+    p.choice(2) { p, i =>
+        match i {
+            0 => .Some(Instruction.Healthcheck(Healthcheck.Check(check(mut p)?)))
+            _ => {
+                p.string("NONE")?
+                .Some(Instruction.Healthcheck(Healthcheck.None))
+            }
+        }
+    }
+}
+
+priv fn check(mut p: Parser) -> Option<Check> {
+    let flags = p.optional(check_flags)? ?? []
+    let intervals: Vec<f64> = []
+    let timeouts: Vec<f64> = []
+    let start_periods: Vec<f64> = []
+    let start_intervals: Vec<f64> = []
+    let retries: Vec<i64> = []
+    let unknown: Vec<Pair> = []
+    for flag in flags {
+        match flag {
+            .Interval(seconds) => intervals.push(seconds)
+            .Timeout(seconds) => timeouts.push(seconds)
+            .StartPeriod(seconds) => start_periods.push(seconds)
+            .StartInterval(seconds) => start_intervals.push(seconds)
+            .Retries(times) => retries.push(times)
+            .Unknown { name, value } => unknown.push(Pair { key: name.clone(), value: value.clone() })
+        }
+    }
+    if unknown.get_view(0) is .Some(flag) { return unknown_flag<Check>(mut p, flag.key, flag.value) }
+    if intervals.len() > 1 { return duplicate_flag<Check>(mut p, "--interval") }
+    if timeouts.len() > 1 { return duplicate_flag<Check>(mut p, "--timeout") }
+    if start_periods.len() > 1 { return duplicate_flag<Check>(mut p, "--start-period") }
+    if start_intervals.len() > 1 { return duplicate_flag<Check>(mut p, "--start-interval") }
+    if retries.len() > 1 { return duplicate_flag<Check>(mut p, "--retries") }
+    .Some(Check {
+        command: arguments_after(mut p, "CMD")?,
+        interval: intervals.get_cloned(0),
+        timeout: timeouts.get_cloned(0),
+        start_period: start_periods.get_cloned(0),
+        start_interval: start_intervals.get_cloned(0),
+        retries: retries.get_cloned(0),
+    })
+}
+
+/// At least one flag and the white space after the last.
+priv fn check_flags(mut p: Parser) -> Option<Vec<CheckFlag>> {
+    let flags: Vec<CheckFlag> = []
+    let more = true
+    while more {
+        flags.push(check_flag(mut p)?)
+        more = p.optional { p =>
+            p.attempt { p =>
+                required_gap(mut p)?
+                p.look_ahead { p => p.string("--") }
+            }
+        }? is .Some(_)
+    }
+    p.label("another flag", required_gap)?
+    .Some(flags)
+}
+
+priv fn check_flag(mut p: Parser) -> Option<CheckFlag> {
+    p.choice(6) { p, i =>
+        match i {
+            0 => .Some(CheckFlag.Interval(duration(mut p, "--interval")?))
+            1 => .Some(CheckFlag.Timeout(duration(mut p, "--timeout")?))
+            2 => .Some(CheckFlag.StartPeriod(duration(mut p, "--start-period")?))
+            3 => .Some(CheckFlag.StartInterval(duration(mut p, "--start-interval")?))
+            4 => p.label("--retries") { p =>
+                p.attempt { p => p.string("--retries=") }?
+                let times = p.label("the number of retries") { p => p.attempt(natural) }?
+                .Some(CheckFlag.Retries(times))
+            }
+            _ => p.label("no flags") { p =>
+                let flag = any_flag(mut p)?
+                .Some(CheckFlag.Unknown { name: flag.key.clone(), value: flag.value.clone() })
+            }
+        }
+    }
+}
+
+/// `--name=1.5h`, in seconds.
+priv fn duration(mut p: Parser, name: str) -> Option<f64> {
+    p.label(name) { p =>
+        p.attempt { p => p.string("$name=") }?
+        let value = p.label("a natural or fractional number") { p =>
+            p.either({ p => p.attempt(fractional) }, { p => .Some(natural(mut p)?.to_f64()) })
+        }?
+        let unit = p.label("either 's', 'm' or 'h' as the unit") { p =>
+            p.choice(3) { p, i => p.char(if i == 0 { 's' } else if i == 1 { 'm' } else { 'h' }) }
+        }?
+        .Some(match unit {
+            's' => value
+            'm' => value * 60.0
+            _ => value * 3600.0
+        })
+    }
+}

@@ -1,0 +1,39 @@
+/// DL3028: `gem install` without versions.
+namespace rules
+
+pub fn dl3028(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3028",
+        severity: .Warning,
+        message: "Pin versions in gem install. Instead of `gem install <gem>` use `gem install <gem>:<version>`",
+    }
+    d.both_with(["gem"]) { steps =>
+        problem.where_command(steps) { c =>
+            c.runs(["gem"], ["install", "i"])
+                && !c.has_arg("-v")
+                && !c.has_arg("--version")
+                && !c.args.any({ a => a.text.starts_with("--version=") })
+                && gems(c).any { g => !g.contains(":") }
+        }
+    }
+}
+
+/// The gems a command installs. Every flag but `--no-document` is taken to have a
+/// value.
+priv fn gems(c: Command) -> Vec<str> {
+    let out: Vec<str> = []
+    let skip = false
+    for a in c.args {
+        if a.text == "--" { break }
+        if skip {
+            skip = false
+        } else if a.text == "-N" || a.text == "--no-document" {
+            continue
+        } else if a.text.starts_with("-") {
+            skip = true
+        } else if a.text != "install" && a.text != "i" {
+            out.push(a.text.clone())
+        }
+    }
+    out
+}

@@ -1,0 +1,48 @@
+/// DL3068: `pecl install` without versions.
+namespace rules
+
+pub fn dl3068(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3068",
+        severity: .Warning,
+        message: "Pin versions in pecl. Instead of `pecl install <package>` use `pecl install <package>-<version>`",
+    }
+    d.both_with(["pecl"]) { steps =>
+        problem.where_command(steps) { c =>
+            c.name == "pecl" && unpinned_pecl(c.without_values(["D", "define"]).plain_args())
+        }
+    }
+}
+
+priv fn unpinned_pecl(args: Vec<str>) -> bool {
+    if args.is_empty() || args[0] != "install" { return false }
+    let first: u64 = 0
+    while first < args.len() && args[first] == "install" { first += 1 }
+    args.slice(first, args.len()).any { p => !is_pinned_in_pecl(p) }
+}
+
+/// Files and downloads have a version already. `redis-beta` floats, so a version
+/// has to start with a digit or be a variable.
+priv fn is_pinned_in_pecl(package: str) -> bool {
+    for end in [".tgz", ".tar", ".tar.gz", ".tar.bz2", ".zip", ".xml"] {
+        if package.ends_with(end) { return true }
+    }
+    if package.starts_with("http://") || package.starts_with("https://") { return true }
+    let parts = without_channel(package).split("-")
+    let version = parts[parts.len() - 1]
+    parts.len() > 1 && !version.is_empty() && (version.starts_with("$$") || is_digit(first_char(version)))
+}
+
+/// The package without `channel://host/` or `channel/`.
+priv fn without_channel(package: str) -> str {
+    let rest = match package.find_sub_in(0, package.len(), "://") {
+        .Some(at) => package[at + 3..].clone()
+        .None => package.clone()
+    }
+    if rest.contains("/") { base_name(rest).to_owned() } else { package.clone() }
+}
+
+priv fn first_char(text: str) -> u32 {
+    for c: u32 in text.chars() { return c }
+    0
+}

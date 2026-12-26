@@ -1,0 +1,22 @@
+// Converted by scripts/port-tests from DL3021Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3021: no warn on 2 args" {
+    check_catches_not("DL3021", "COPY foo bar")
+}
+
+test "DL3021: warn on 3 args" {
+    check_catches("DL3021", "COPY foo bar baz")
+}
+
+test "DL3021: no warn on 3 args" {
+    check_catches_not("DL3021", "COPY foo bar baz/")
+}
+
+test "DL3021: warn on 3 args with quotes" {
+    check_catches("DL3021", "COPY foo bar \"baz\"")
+}
+
+test "DL3021: no warn on 3 args with quotes" {
+    check_catches_not("DL3021", "COPY foo bar \"baz/\"")
+}

@@ -1,0 +1,409 @@
+#!/usr/bin/env python3
+"""Runs hadolint and Hemolint on the same Dockerfiles and compares what they do.
+
+    scripts/compare                    every Dockerfile in the corpus
+    scripts/compare FILE...            only these
+    scripts/compare --mutate N         N random changes of files in the corpus
+    scripts/compare --held-out         also the files set aside, without details
+    scripts/compare --cases            the command lines, config files and environments
+                                       in scripts/lib/cases.py
+    scripts/compare --part 2/8         the second of eight parts of any of these
+
+Each Dockerfile is checked with every output format and with options, a config file and
+environment variables chosen at random from its name and `--seed`, and twenty at a time. Standard output,
+files, exit codes and findings have to be the same byte for byte, except for the time in
+the JUnit format. Standard error has to mean the same.
+
+Differences that docs/known-differences.toml describes are counted apart. The rest are
+printed, and make the script fail.
+"""
+import argparse, collections, difflib, hashlib, json, os, pathlib, platform, random, re, resource, subprocess, sys, tempfile
+import tomllib
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts/lib"))
+from mutations import mutate  # noqa: E402
+
+HADOLINT = ROOT / ".tools/bin/hadolint"
+HEMOLINT = ROOT / "build/hemolint"
+CORPUS = ROOT / ".tools/corpus"
+KNOWN = ROOT / "docs/known-differences.toml"
+# These two always make hadolint exit with 0, so they get a run of their own.
+QUIET = ["codeclimate", "codacy"]
+FORMATS = ["tty", "json", "checkstyle", "gitlab_codeclimate", "gnu", "sonarqube", "sarif", "junit"]
+TIMEOUT = 60
+MOST_MEMORY = 4 << 30
+# Nothing from the user's own configuration, and UTF-8 output.
+ENV = {"LC_ALL": "en_US.UTF-8" if platform.system() == "Darwin" else "C.UTF-8", "PATH": "/usr/bin:/bin"}
+
+
+class Case:
+    """One run of both programs. `files` are written to the working directory and `home` to
+    one beside it, which are new for each run. `links` say where a link goes, and `shut` lists
+    files and directories that nobody may read or write."""
+
+    def __init__(self, name, args, files, env=None, stdin=b"", home=None, links=None, shut=()):
+        self.name, self.args, self.files, self.env = name, args, files, env or {}
+        self.stdin, self.home, self.links, self.shut = stdin, home or {}, links or {}, shut
+
+
+def write(root, files):
+    for name, data in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+
+def run(program, case):
+    with tempfile.TemporaryDirectory(prefix="compare-") as temporary:
+        # On a Mac this is behind a link.
+        root = pathlib.Path(temporary).resolve()
+        work, home = root / "work", root / "home"
+        work.mkdir()
+        home.mkdir()
+        write(work, case.files)
+        write(home, case.home)
+        for name, target in case.links.items():
+            (work / name).symlink_to(target)
+        for name in case.shut:
+            (work / name).chmod(0)
+        env = {**ENV, "HOME": str(home)}
+        env.update({k: v.replace("@HOME@", str(home)) for k, v in case.env.items()})
+        env = {k: v for k, v in env.items() if v != "@UNSET@"}
+        try:
+            done = subprocess.run([program, *case.args], cwd=work, env=env, input=case.stdin, capture_output=True,
+                                  timeout=TIMEOUT)
+            status, out, err = done.returncode, done.stdout, done.stderr
+        except subprocess.TimeoutExpired:
+            status, out, err = "timeout", b"", b""
+        for name in case.shut:
+            (work / name).chmod(0o700)
+        written = {str(p.relative_to(work)): p.read_bytes() for p in sorted(work.rglob("*")) if p.is_file()}
+        written = {k: v for k, v in written.items() if case.files.get(k) != v}
+        clean = lambda data: data.replace(str(root).encode(), b"@TMP@")
+        return {"exit": status, "stdout": clean(out), "stderr": clean(err),
+                **{f"file {k}": clean(v) for k, v in written.items()}}
+
+
+def without_time(data):
+    data = re.sub(rb'<testsuites id="\d{8}_\d{6}" ', b'<testsuites id="TIME" ', data)
+    return re.sub(rb' name="Hadolint run at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d"', b' name="Hadolint run at TIME"', data)
+
+
+def meaning(err):
+    """What standard error tells the user, whichever program says it."""
+    text = err.decode("utf-8", "replace")
+    text = re.sub(r"(?m)^(hadolint|hemolint): ", "", text)
+    text = re.sub(r"\nHasCallStack backtrace:\n.*", "", text, flags=re.S)
+    m = re.search(r"Error parsing your config file in +'(.*?)':", text)
+    if m:
+        # The advice between and the problem itself are worded differently.
+        rest = "\n".join(x for x in verbose_lines(text))
+        return f"bad config file {m[1]}\n{rest}"
+    text = re.sub(r"\n\nUsage: .*", "", text, flags=re.S)
+    if re.match(r"<stdin>: hGetBuf: illegal operation \(handle is closed\)|standard input: can only be read once", text):
+        return "standard input twice"
+    if text.startswith('"Configuration file used') and "\n" in text:
+        first, _, rest = text.partition("\n")
+        return first + "\n" + (meaning(rest.encode()) if not rest.startswith("Configuration:") else rest.strip())
+    m = re.match(r"(.*?): (?:withBinaryFile|withFile|openBinaryFile|getDirectoryContents)?:? ?(.*)", text)
+    if m and re.search(r"does not exist|not found|[Nn]o such file", m[2]):
+        return f"no file {m[1]}"
+    if m and re.search(r"is a directory", m[2], re.I):
+        return f"{m[1]} is a directory"
+    for pattern, problem in (("permission denied", "no permission for"), ("not a directory", "a file has the place of a directory in"),
+                             ("symbolic link", "links go around in"), ("name too long", "too long:"), ("no space left", "no space for")):
+        if m and re.search(pattern, m[2], re.I):
+            return f"{problem} {m[1]}"
+    return text.strip()
+
+
+def verbose_lines(text):
+    """What `--verbose` prints, out of other output."""
+    keep, inside = [], False
+    for line in text.split("\n"):
+        if line.startswith(('"No configuration was', '"Configuration file used')):
+            keep.append(line)
+        inside = line == "Configuration:" or (inside and line.startswith("  "))
+        if inside:
+            keep.append(line)
+    return keep
+
+
+def differences(case, theirs, ours):
+    out = {}
+    for key in theirs.keys() | ours.keys():
+        a, b = theirs.get(key), ours.get(key)
+        if key == "stderr":
+            a, b = meaning(a).encode(), meaning(b).encode()
+        elif isinstance(a, bytes) and isinstance(b, bytes):
+            a, b = without_time(a), without_time(b)
+        if key == "stdout" and "--bash-completion-index" in case.args:
+            # Shells sort these.
+            a, b = (b"\n".join(sorted(x.split(b"\n"))) for x in (a, b))
+        if a != b:
+            out[key] = (a, b)
+    return out
+
+
+def known_differences():
+    if not KNOWN.exists():
+        return []
+    return tomllib.loads(KNOWN.read_text()).get("difference", [])
+
+
+def allowed_by(entries, case, theirs, ours, found):
+    """The id of the known difference that covers a case, if one does."""
+    for entry in entries:
+        when = entry["when"]
+        if not found.keys() <= set(when.get("only", found.keys())):
+            continue
+        text = lambda result, key: str(result.get(key, b"") if key == "exit" else result.get(key, b"").decode("utf-8", "replace"))
+        checks = [re.search(p, text(theirs, k), re.S) for k, p in when.get("hadolint", {}).items()]
+        checks += [re.search(p, text(ours, k), re.S) for k, p in when.get("hemolint", {}).items()]
+        if "apart_from" in when:
+            # Without what matches, and with one name for both, standard output has to be the same.
+            a, b = (re.sub(when["apart_from"], "", text(x, "stdout")) for x in (theirs, ours))
+            a, b = (list(filter(None, re.sub("(?i)hadolint|hemolint", "hadolint", x).split("\n"))) for x in (a, b))
+            if "--bash-completion-index" in case.args:
+                a, b = sorted(a), sorted(b)
+            checks.append(a == b)
+        if when.get("fewer"):
+            # Hemolint reports nothing that hadolint doesn't, besides one kind of line.
+            lines = {x for x in text(ours, "stdout").split("\n") if not ("besides" in when and re.search(when["besides"], x))}
+            checks.append(lines <= set(text(theirs, "stdout").split("\n")))
+        if "args" in when:
+            checks.append(re.search(when["args"], " ".join(case.args)))
+        if checks and all(checks):
+            return entry["id"]
+    return None
+
+
+def labels_of(data):
+    text = data.decode("utf-8", "replace")
+    found = []
+    for line in re.findall(r"(?im)^\s*LABEL\s+(.*)$", text):
+        found += re.findall(r"([\w.\-/]+)=", line) or line.split()[:1]
+    return list(dict.fromkeys(found))[:6]
+
+
+def random_options(rng, data):
+    """Flags, a config file and environment variables, any of which can be empty."""
+    codes = sorted(set(re.findall(rb"DL\d{4}|SC\d{4}", data))) or []
+    codes = [c.decode() for c in codes] + ["DL3006", "DL3008", "DL3015", "DL3025", "DL3059", "DL4006", "SC2086", "SC2046"]
+    labels = labels_of(data) + ["maintainer", "version"]
+    kinds = ["text", "email", "url", "semver", "rfc3339", "spdx", "hash", ""]
+    levels = ["error", "warning", "info", "style"]
+    registries = ["docker.io", "*.gcr.io", "ghcr.io", "quay.io", "mcr.microsoft.com", "*"]
+    args, config, env = [], [], {}
+    where = lambda: rng.choice(["args", "file", "env"])
+    for level in rng.sample(levels, rng.randint(0, 2)):
+        some = rng.sample(codes, rng.randint(1, 3))
+        place = where()
+        if place == "args":
+            args += [x for c in some for x in (f"--{level}", c)]
+        elif place == "env":
+            env[f"HADOLINT_OVERRIDE_{level.upper()}"] = ",".join(some)
+        else:
+            config.append(("override", level, some))
+    if rng.random() < 0.4:
+        some = rng.sample(codes, rng.randint(1, 3))
+        place = where()
+        if place == "args":
+            args += [x for c in some for x in ("--ignore", c)]
+        elif place == "env":
+            env["HADOLINT_IGNORE"] = ",".join(some)
+        else:
+            config.append(("ignored", some))
+    if rng.random() < 0.4:
+        some = rng.sample(registries, rng.randint(1, 3))
+        place = where()
+        if place == "args":
+            args += [x for c in some for x in ("--trusted-registry", c)]
+        elif place == "env":
+            env["HADOLINT_TRUSTED_REGISTRIES"] = ",".join(some)
+        else:
+            config.append(("trustedRegistries", some))
+    if rng.random() < 0.6:
+        some = {n: rng.choice(kinds) for n in rng.sample(labels, rng.randint(1, len(labels)))}
+        place = where()
+        if place == "args":
+            args += [x for n, k in some.items() for x in ("--require-label", f"{n}:{k}")]
+        elif place == "env":
+            env["HADOLINT_REQUIRE_LABELS"] = ",".join(f"{n}:{k}" for n, k in some.items())
+        else:
+            config.append(("label-schema", some))
+    for flag, chance in (("strict-labels", 0.3), ("disable-ignore-pragma", 0.3), ("no-fail", 0.1), ("no-color", 0.5)):
+        if rng.random() < chance:
+            place = where()
+            if place == "args":
+                args.append(f"--{flag}")
+            elif place == "env":
+                env["NO_COLOR" if flag == "no-color" else "HADOLINT_" + flag.replace("-", "_").upper().replace("NO_FAIL", "NOFAIL")] = "1"
+            else:
+                config.append((flag, rng.choice(["true", "false"])))
+    if rng.random() < 0.5:
+        level = rng.choice(["error", "warning", "info", "style", "ignore", "none"])
+        place = where()
+        if place == "args":
+            args += ["-t", level]
+        elif place == "env":
+            env["HADOLINT_FAILURE_THRESHOLD"] = level
+        else:
+            config.append(("failure-threshold", level))
+    if rng.random() < 0.2:
+        args += ["--file-path-in-report", "some/where/Dockerfile"]
+    # Names from a changed Dockerfile can have a NUL, which arguments and variables can't.
+    args = [x.replace("\0", "") for x in args]
+    env = {k: v.replace("\0", "") for k, v in env.items()}
+    return args, config_file(config), env
+
+
+def config_file(settings):
+    tree = {}
+    for setting in settings:
+        if setting[0] == "override":
+            tree.setdefault("override", {})[setting[1]] = setting[2]
+        else:
+            tree[setting[0]] = {"true": True, "false": False}.get(setting[1], setting[1]) \
+                if isinstance(setting[1], str) else setting[1]
+    return json.dumps(tree).encode() if tree else None
+
+
+def cases_for(name, data, seed):
+    rng = random.Random(f"{seed} {hashlib.sha256(data).hexdigest()}")
+    files = {"Dockerfile": data}
+    every = [x for f in FORMATS for x in ("-f", f)] + ["-o", "-"]
+    every += [x for f in FORMATS[1:] for x in ("-o", f"{f}.out")]
+    yield Case(name, [*every, "Dockerfile"], files)
+    args, config, env = random_options(rng, data)
+    if config:
+        files = {**files, ".hadolint.yaml": config}
+    formats = rng.sample(FORMATS + QUIET, 3)
+    more = [x for f in formats for x in ("-f", f)] + ["-o", "-", "-o", "b.out", "-o", "c.out"]
+    if rng.random() < 0.1:
+        yield Case(name, [*args, *more, "-"], files, env, stdin=data)
+    else:
+        yield Case(name, [*args, *more, "Dockerfile"], files, env)
+    if rng.random() < 0.3:
+        yield Case(name, ["-f", rng.choice(QUIET), "Dockerfile"], files, env)
+
+
+def several_at_once(available, each=20):
+    """Runs with many Dockerfiles, each in a format of its own."""
+    for i in range(0, len(available), each):
+        some = {f"{n}/Dockerfile": data for n, (_, data, _) in enumerate(available[i:i + each])}
+        kind = (FORMATS + QUIET)[i // each % len(FORMATS + QUIET)]
+        yield Case(f"{len(some)} files from {available[i][0]}", ["-f", kind, *some], some, {})
+
+
+def corpus():
+    """Names, contents and whether they were set aside."""
+    out = [(f"snippets/{p.name}", p.read_bytes(), False) for p in sorted((CORPUS / "snippets").glob("*"))]
+    manifest = ROOT / "corpus/dockerfiles.tsv"
+    if manifest.exists():
+        held = set((ROOT / "corpus/held-out.txt").read_text().split())
+        for line in manifest.read_text().splitlines()[1:]:
+            identity, repository, _, path, _ = line.split("\t")
+            out.append((f"real/{identity} {repository}/{path}", (CORPUS / "real" / identity).read_bytes(), identity in held))
+    return out
+
+
+def show(case, found):
+    print(f"\n=== {case.name}\n    hadolint {' '.join(case.args)}" + (f"   env {case.env}" if case.env else ""))
+    if ".hadolint.yaml" in case.files:
+        print("    config", case.files[".hadolint.yaml"].decode("utf-8", "replace")[:300])
+    # One output is enough to see what's wrong.
+    order = sorted(found.items(), key=lambda x: ["exit", "stderr", "stdout"].index(x[0]) if x[0][:5] != "file " else 9)
+    for key, (a, b) in order[:2]:
+        if isinstance(a, bytes) and isinstance(b, bytes):
+            lines = [x.decode("utf-8", "replace").split("\n") for x in (a, b)]
+            diff = [x for x in difflib.unified_diff(*lines, lineterm="", n=0) if not x.startswith(("---", "+++", "@@"))]
+            print(f"  {key}:")
+            for line in diff[:8]:
+                print("    " + line[:260])
+        else:
+            shown = [x if not isinstance(x, bytes) else x[:200] for x in (a, b)]
+            print(f"  {key}: {shown[0]!r} in hadolint, {shown[1]!r} here")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("files", nargs="*")
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--mutate", type=int, default=0, metavar="N")
+    parser.add_argument("--held-out", action="store_true")
+    parser.add_argument("--show-held-out", action="store_true", help="print the differences in those files too")
+    parser.add_argument("--cases", action="store_true")
+    parser.add_argument("--part", metavar="I/N", help="only the I-th of N parts of the runs")
+    parser.add_argument("--show", type=int, default=20, metavar="N", help="how many differences to print")
+    parser.add_argument("--save", metavar="DIR", help="write Dockerfiles with a difference here")
+    options = parser.parse_args()
+
+    if platform.system() == "Linux":
+        # For everything it starts. hadolint can take all memory of the computer for some scripts.
+        resource.setrlimit(resource.RLIMIT_DATA, (MOST_MEMORY, MOST_MEMORY))
+    entries, cases, held = known_differences(), [], set()
+    if options.cases:
+        from cases import cases as listed
+        cases = listed(Case, random.Random(options.seed))
+    elif options.files:
+        for name in options.files:
+            cases += cases_for(name, pathlib.Path(name).read_bytes(), options.seed)
+    else:
+        available = [x for x in corpus() if options.held_out or not x[2]]
+        if options.mutate:
+            # Files set aside aren't changed either: that would show their results.
+            available = [x for x in available if not x[2]]
+            rng = random.Random(options.seed)
+            made = [mutate(rng, [x[1] for x in available]) for _ in range(options.mutate)]
+            available = [(f"mutation {i} of seed {options.seed}", data, False) for i, data in enumerate(made)]
+        for name, data, aside in available:
+            if aside:
+                held.add(name)
+            cases += cases_for(name, data, options.seed)
+        cases += several_at_once([x for x in available if not x[2]])
+
+    if options.part:
+        # Of the runs, and not of the files, so that all parts together do what one run would.
+        part, parts = map(int, options.part.split("/"))
+        cases = list(cases)[part - 1 :: parts]
+        held &= {c.name for c in cases}
+
+    def compare(case):
+        theirs, ours = run(HADOLINT, case), run(HEMOLINT, case)
+        found = differences(case, theirs, ours)
+        return found, allowed_by(entries, case, theirs, ours, found) if found else None, ours
+
+    allowed, shown, bad, files = collections.Counter(), 0, collections.Counter(), {c.name for c in cases if " files from " not in c.name}
+    findings = 0
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        for case, (found, reason, ours) in zip(cases, pool.map(compare, cases)):
+            findings += ours["stdout"].count(b"\n")
+            if not found:
+                continue
+            if reason:
+                allowed[reason] += 1
+                continue
+            bad[case.name] += 1
+            if case.name in held and not options.show_held_out:
+                continue
+            if options.save:
+                pathlib.Path(options.save).mkdir(parents=True, exist_ok=True)
+                name = re.sub(r"\W+", "-", case.name)[:80]
+                (pathlib.Path(options.save) / name).write_bytes(case.files.get("Dockerfile", b""))
+            if bad[case.name] == 1:
+                shown += 1
+                if shown <= options.show:
+                    show(case, found)
+    print(f"\n{len(files)} {'command lines and configs' if options.cases else 'Dockerfiles'}, {len(cases)} runs of each program, {findings} lines compared on standard output")
+    if held:
+        print(f"{len(held)} of them set aside, {sum(1 for n in bad if n in held)} with a difference")
+    for reason, count in allowed.most_common():
+        print(f"{count} runs differ as described under {reason!r} in {KNOWN.relative_to(ROOT)}")
+    print(f"{sum(bad.values())} runs differ on {len(bad)} Dockerfiles without an explanation")
+    return 1 if bad else 0
+
+
+sys.exit(main())

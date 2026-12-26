@@ -1,0 +1,82 @@
+// Converted by scripts/port-tests from DL3043Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3043: error when using `ONBUILD` within `ONBUILD`" {
+    check_catches("DL3043", "ONBUILD ONBUILD RUN anything\n")
+}
+
+test "DL3043: error when using `FROM` within `ONBUILD`" {
+    check_catches("DL3043", "ONBUILD FROM debian:buster\n")
+}
+
+test "DL3043: error when using `MAINTAINER` within `ONBUILD`" {
+    check_catches("DL3043", "ONBUILD MAINTAINER \"BoJack Horseman\"\n")
+}
+
+test "DL3043: ok with `ADD`" {
+    check_catches_not("DL3043", "ONBUILD ADD anything anywhere")
+}
+
+test "DL3043: ok with `USER`" {
+    check_catches_not("DL3043", "ONBUILD USER anything")
+}
+
+test "DL3043: ok with `LABEL`" {
+    check_catches_not("DL3043", "ONBUILD LABEL bla=\"blubb\"")
+}
+
+test "DL3043: ok with `STOPSIGNAL`" {
+    check_catches_not("DL3043", "ONBUILD STOPSIGNAL anything")
+}
+
+test "DL3043: ok with `COPY`" {
+    check_catches_not("DL3043", "ONBUILD COPY anything anywhere")
+}
+
+test "DL3043: ok with `RUN`" {
+    check_catches_not("DL3043", "ONBUILD RUN anything")
+}
+
+test "DL3043: ok with `CMD`" {
+    check_catches_not("DL3043", "ONBUILD CMD anything")
+}
+
+test "DL3043: ok with `SHELL`" {
+    check_catches_not("DL3043", "ONBUILD SHELL anything")
+}
+
+test "DL3043: ok with `WORKDIR`" {
+    check_catches_not("DL3043", "ONBUILD WORKDIR anything")
+}
+
+test "DL3043: ok with `EXPOSE`" {
+    check_catches_not("DL3043", "ONBUILD EXPOSE 69")
+}
+
+test "DL3043: ok with `VOLUME`" {
+    check_catches_not("DL3043", "ONBUILD VOLUME anything")
+}
+
+test "DL3043: ok with `ENTRYPOINT`" {
+    check_catches_not("DL3043", "ONBUILD ENTRYPOINT anything")
+}
+
+test "DL3043: ok with `ENV`" {
+    check_catches_not("DL3043", "ONBUILD ENV MYVAR=\"bla\"")
+}
+
+test "DL3043: ok with `ARG`" {
+    check_catches_not("DL3043", "ONBUILD ARG anything")
+}
+
+test "DL3043: ok with `HEALTHCHECK`" {
+    check_catches_not("DL3043", "ONBUILD HEALTHCHECK NONE")
+}
+
+test "DL3043: ok with `FROM` outside of `ONBUILD`" {
+    check_catches_not("DL3043", "FROM debian:buster")
+}
+
+test "DL3043: ok with `MAINTAINER` outside of `ONBUILD`" {
+    check_catches_not("DL3043", "MAINTAINER \"Some Guy\"")
+}

@@ -1,0 +1,96 @@
+/// DL3002: a stage whose last `USER` is root.
+namespace rules
+
+pub fn dl3002(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem { code: "DL3002", severity: .Warning, message: "Last USER should not be root" }
+    if !d.has_user() { return [] }
+    let started = false
+    let env: Map<str, str> = Map.new()
+    let alias = ""
+    // The variables of earlier stages by alias, for stages built on them.
+    let stages: Map<str, Map<str, str>> = Map.new()
+    // The line of the last `USER` in each stage, or 0 if that isn't root.
+    // hadolint tells stages apart by their line, and `FROM a FROM b` is two on one line.
+    let root_lines: Vec<u64> = []
+    let stage_line: u64 = 0
+    for s in d.steps {
+        match s.instruction {
+            .From(base) => {
+                if !alias.is_empty() { stages.insert(std.text.lower(alias), env.clone()) }
+                alias = base.alias ?? ""
+                let plain = base.image.registry is .None && base.tag is .None && base.digest is .None
+                env = Map.new()
+                if plain && stages.get_view(base.image.name) is .Some(vars) { env = vars.to_owned() }
+                started = true
+                if s.line != stage_line { root_lines.push(0) }
+                stage_line = s.line
+            }
+            .User(name) => {
+                if !started { continue }
+                let root = is_root(expand(env, drop_quotes(name)))
+                root_lines[root_lines.len() - 1] = if root { s.line } else { 0 }
+            }
+            .Env(pairs) => {
+                if !started { continue }
+                for p in pairs { env.insert(p.key.clone(), expand(env, drop_quotes(p.value))) }
+            }
+            _ => ()
+        }
+    }
+    [problem.at(line) for line in root_lines if line > 0]
+}
+
+priv fn is_root(user: str) -> bool {
+    user == "root" || user == "0" || user.starts_with("root:") || user.starts_with("0:")
+}
+
+/// Replaces `$name` and `$${name}`. `$$$$` is a dollar. A name that isn't set stays,
+/// and so do forms like `$${name:-default}`.
+priv fn expand(env: Map<str, str>, text: str) -> str {
+    let out = ""
+    let rest = text.clone()
+    while rest.find_sub_in(0, rest.len(), "$$") is .Some(at) {
+        out.push(rest[..at])
+        rest = rest[at + 1..].clone()
+        if rest.starts_with("$$") {
+            out.push("$$")
+            rest = rest[1..].clone()
+            continue
+        }
+        if rest.starts_with("{") && rest.find_sub_in(0, rest.len(), "}") is .Some(end) {
+            let name = rest[1..end]
+            if is_variable_name(name) && env.get_view(name) is .Some(value) {
+                out.push(value)
+                rest = rest[end + 1..].clone()
+                continue
+            }
+        }
+        let end: u64 = 0
+        for c: u32 in rest.chars() {
+            if !is_name_char(c) { break }
+            end += 1
+        }
+        let name = rest[..end]
+        if is_variable_name(name) && env.get_view(name) is .Some(value) {
+            out.push(value)
+            rest = rest[end..].clone()
+        } else {
+            out.push("$$")
+        }
+    }
+    out.push(rest)
+    out
+}
+
+priv fn is_name_char(c: u32) -> bool {
+    c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+}
+
+priv fn is_variable_name(name: str) -> bool {
+    let first = true
+    for c: u32 in name.chars() {
+        if !is_name_char(c) || (first && c >= '0' && c <= '9') { return false }
+        first = false
+    }
+    !first
+}

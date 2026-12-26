@@ -1,0 +1,50 @@
+// Converted by scripts/port-tests from DL3000Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3000: workdir relative" {
+    check_catches("DL3000", "WORKDIR relative/dir")
+}
+
+test "DL3000: workdir absolute" {
+    check_catches_not("DL3000", "WORKDIR /usr/local")
+}
+
+test "DL3000: workdir variable" {
+    check_catches_not("DL3000", "WORKDIR $${work}")
+}
+
+test "DL3000: workdir relative single quotes" {
+    check_catches("DL3000", "WORKDIR 'relative/dir'")
+}
+
+test "DL3000: workdir absolute single quotes" {
+    check_catches_not("DL3000", "WORKDIR '/usr/local'")
+}
+
+test "DL3000: workdir relative double quotes" {
+    check_catches("DL3000", "WORKDIR \"relative/dir\"")
+}
+
+test "DL3000: workdir absolute double quotes" {
+    check_catches_not("DL3000", "WORKDIR \"/usr/local\"")
+}
+
+test "DL3000: workdir variable double quotes" {
+    check_catches_not("DL3000", "WORKDIR \"$${dir}\"")
+}
+
+test "DL3000: workdir absolute windows" {
+    check_catches_not("DL3000", "WORKDIR 'C:\\'")
+}
+
+test "DL3000: workdir absolute windows quotes" {
+    check_catches_not("DL3000", "WORKDIR \"C:\\\"")
+}
+
+test "DL3000: workdir absolute windows alternative" {
+    check_catches_not("DL3000", "WORKDIR C:/")
+}
+
+test "DL3000: workdir absolute windows quotes alternative" {
+    check_catches_not("DL3000", "WORKDIR \"C:/\"")
+}

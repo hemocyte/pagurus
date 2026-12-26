@@ -1,0 +1,9 @@
+/// DL3063: stages with a reserved name.
+namespace rules
+
+pub fn dl3063(d: Dockerfile) -> Vec<Finding> {
+    Problem { code: "DL3063", severity: .Warning, message: "stage name should not be a reserved word" }
+        .where_step(d.steps) { s =>
+            s.instruction is .From(base) && base.alias is .Some(alias) && (alias == "scratch" || alias == "context")
+        }
+}

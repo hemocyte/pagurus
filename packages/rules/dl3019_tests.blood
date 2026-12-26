@@ -1,0 +1,37 @@
+// Converted by scripts/port-tests from DL3019Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3019: warn: apk add without --no-cache" {
+    check_catches("DL3019", "RUN apk add flex=2.6.4-r1")
+    check_on_build_catches("DL3019", "RUN apk add flex=2.6.4-r1")
+}
+
+test "DL3019: don't warn: apk add with --no-cache" {
+    check_catches_not("DL3019", "RUN apk add --no-cache flex=2.6.4-r1")
+    check_on_build_catches_not("DL3019", "RUN apk add --no-cache flex=2.6.4-r1")
+}
+
+test "DL3019: don't warn: apk add with BuildKit cache mount" {
+    check_catches_not("DL3019", "RUN --mount=type=cache,target=/var/cache/apk apk add -U curl=7.77.0")
+    check_on_build_catches_not("DL3019", "RUN --mount=type=cache,target=/var/cache/apk apk add -U curl=7.77.0")
+}
+
+test "DL3019: don't warn: apk add with BuildKit tmpfs mount" {
+    check_catches_not("DL3019", "RUN --mount=type=tmpfs,target=/var/cache/apk apk add -U curl=7.77.0")
+    check_on_build_catches_not("DL3019", "RUN --mount=type=tmpfs,target=/var/cache/apk apk add -U curl=7.77.0")
+}
+
+test "DL3019: don't warn: apk add with BuildKit cache mount in wrong dir and --no-cache" {
+    check_catches_not("DL3019", "RUN --mount=type=cache,target=/var/cache/foo apk add --no-cache -U curl=7.77.0")
+    check_on_build_catches_not("DL3019", "RUN --mount=type=cache,target=/var/cache/foo apk add --no-cache -U curl=7.77.0")
+}
+
+test "DL3019: warn: apk add with BuildKit cache mount to wrong dir" {
+    check_catches("DL3019", "RUN --mount=type=cache,target=/var/cache/foo apk add -U curl=7.77.0")
+    check_on_build_catches("DL3019", "RUN --mount=type=cache,target=/var/cache/foo apk add -U curl=7.77.0")
+}
+
+test "DL3019: warn: apk add with BuildKit tmpfs mount to wrong dir" {
+    check_catches("DL3019", "RUN --mount=type=tmpfs,target=/var/cache/foo apk add -U curl=7.77.0")
+    check_on_build_catches("DL3019", "RUN --mount=type=tmpfs,target=/var/cache/foo apk add -U curl=7.77.0")
+}

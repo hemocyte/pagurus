@@ -1,0 +1,154 @@
+// Converted by scripts/port-tests from CommandlineSpec.hs of hadolint. Don't edit.
+namespace config
+
+test "Commandline: parse with no arguments given" {
+    check_command_line([], CommandLine {})
+}
+
+test "Commandline: parse version flag parse -v" {
+    check_command_line(["-v"], CommandLine { version: true })
+}
+
+test "Commandline: parse version flag parse --version" {
+    check_command_line(["--version"], CommandLine { version: true })
+}
+
+test "Commandline: parse config file option parse -c hadolint.yaml" {
+    check_command_line(["-c", "hadolint.yaml"], CommandLine { config_file: .Some("hadolint.yaml") })
+}
+
+test "Commandline: parse config file option parse --config hadolint.yaml" {
+    check_command_line(["--config", "hadolint.yaml"], CommandLine { config_file: .Some("hadolint.yaml") })
+}
+
+test "Commandline: parse file arguments parse `Dockerfile`" {
+    check_command_line(["Dockerfile"], CommandLine { files: ["Dockerfile"] })
+}
+
+test "Commandline: parse file arguments parse `Dockerfile1 Dockerfile2`" {
+    check_command_line(["Dockerfile1", "Dockerfile2"], CommandLine { files: ["Dockerfile1", "Dockerfile2"] })
+}
+
+test "Commandline: parse file arguments parse --file-path-in-report foobar/Dockerfile" {
+    check_command_line(["--file-path-in-report", "foobar/Dockerfile"], CommandLine { file_path_in_report: .Some("foobar/Dockerfile") })
+}
+
+test "Commandline: parse file arguments parse single output destination - short form" {
+    check_command_line(["-o", "report.log"], CommandLine { outputs: ["report.log"] })
+}
+
+test "Commandline: parse file arguments parse single output destination - long form" {
+    check_command_line(["--output", "report.log"], CommandLine { outputs: ["report.log"] })
+}
+
+test "Commandline: parse file arguments parse multiple output destinations" {
+    check_command_line(["--output", "report.log", "-o", "other-report.log"], CommandLine { outputs: ["report.log", "other-report.log"] })
+}
+
+test "Commandline: parse general configuration parse --no-fail" {
+    check_command_line(["--no-fail"], CommandLine { settings: Partial { no_fail: .Some(true) } })
+}
+
+test "Commandline: parse general configuration parse --no-color" {
+    check_command_line(["--no-color"], CommandLine { settings: Partial { no_color: .Some(true) } })
+}
+
+test "Commandline: parse general configuration parse -V" {
+    check_command_line(["-V"], CommandLine { settings: Partial { verbose: .Some(true) } })
+}
+
+test "Commandline: parse general configuration parse --verbose" {
+    check_command_line(["--verbose"], CommandLine { settings: Partial { verbose: .Some(true) } })
+}
+
+test "Commandline: parse general configuration parse format options parse -f json" {
+    check_command_line(["-f", "json"], CommandLine { settings: Partial { formats: [.Json] } })
+}
+
+test "Commandline: parse general configuration parse format options parse --format" {
+    check_command_line(["--format", "sarif"], CommandLine { settings: Partial { formats: [.Sarif] } })
+}
+
+test "Commandline: parse general configuration parse format options parse multiple --format" {
+    check_command_line(["-f", "junit", "--format", "sarif"], CommandLine { settings: Partial { formats: [.JUnit, .Sarif] } })
+}
+
+test "Commandline: parse severity overrides parse --error=DL3010" {
+    check_command_line(["--error", "DL3010"], CommandLine { settings: Partial { error_rules: ["DL3010"] } })
+}
+
+test "Commandline: parse severity overrides parse --error=DL3010 --error=DL3020" {
+    check_command_line(["--error", "DL3010", "--error=DL3020"], CommandLine { settings: Partial { error_rules: ["DL3010", "DL3020"] } })
+}
+
+test "Commandline: parse severity overrides parse --warning=DL3010" {
+    check_command_line(["--warning", "DL3010"], CommandLine { settings: Partial { warning_rules: ["DL3010"] } })
+}
+
+test "Commandline: parse severity overrides parse --warning=DL3010 --warning=DL3020" {
+    check_command_line(["--warning", "DL3010", "--warning=DL3020"], CommandLine { settings: Partial { warning_rules: ["DL3010", "DL3020"] } })
+}
+
+test "Commandline: parse severity overrides parse --info=DL3010" {
+    check_command_line(["--info", "DL3010"], CommandLine { settings: Partial { info_rules: ["DL3010"] } })
+}
+
+test "Commandline: parse severity overrides parse --info=DL3010 --info=DL3020" {
+    check_command_line(["--info", "DL3010", "--info=DL3020"], CommandLine { settings: Partial { info_rules: ["DL3010", "DL3020"] } })
+}
+
+test "Commandline: parse severity overrides parse --style=DL3010" {
+    check_command_line(["--style", "DL3010"], CommandLine { settings: Partial { style_rules: ["DL3010"] } })
+}
+
+test "Commandline: parse severity overrides parse --style=DL3010 --style=DL3020" {
+    check_command_line(["--style", "DL3010", "--style=DL3020"], CommandLine { settings: Partial { style_rules: ["DL3010", "DL3020"] } })
+}
+
+test "Commandline: parse severity overrides parse --ignore=DL3010" {
+    check_command_line(["--ignore", "DL3010"], CommandLine { settings: Partial { ignore_rules: ["DL3010"] } })
+}
+
+test "Commandline: parse severity overrides parse --ignore=DL3010 --ignore=DL3020" {
+    check_command_line(["--ignore", "DL3010", "--ignore=DL3020"], CommandLine { settings: Partial { ignore_rules: ["DL3010", "DL3020"] } })
+}
+
+test "Commandline: parse trusted registries parse --trusted-registry foobar.com" {
+    check_command_line(["--trusted-registry", "foobar.com"], CommandLine { settings: Partial { allowed_registries: ["foobar.com"] } })
+}
+
+test "Commandline: parse trusted registries parse --trusted-registry foobar.com --trusted-registry barfoo.io" {
+    check_command_line(["--trusted-registry", "foobar.com", "--trusted-registry", "barfoo.io"], CommandLine { settings: Partial { allowed_registries: ["barfoo.io", "foobar.com"] } })
+}
+
+test "Commandline: parse required labels parse --require-label foo:email" {
+    check_command_line(["--require-label", "foo:email"], CommandLine { settings: Partial { label_schema: [rules.Label { name: "foo", kind: .Email }] } })
+}
+
+test "Commandline: parse required labels parse --require-label foo:email --require-label bar:text" {
+    check_command_line(["--require-label", "foo:email", "--require-label", "bar:text"], CommandLine { settings: Partial { label_schema: [rules.Label { name: "bar", kind: .Text }, rules.Label { name: "foo", kind: .Email }] } })
+}
+
+test "Commandline: parse strict labels parse --strict-labels" {
+    check_command_line(["--strict-labels"], CommandLine { settings: Partial { strict_labels: .Some(true) } })
+}
+
+test "Commandline: parse disable ignore pragma parse --disable-ignore-pragma" {
+    check_command_line(["--disable-ignore-pragma"], CommandLine { settings: Partial { disable_ignore_pragma: .Some(true) } })
+}
+
+test "Commandline: parse failure thresholds parse -t warning" {
+    check_command_line(["-t", "warning"], CommandLine { settings: Partial { failure_threshold: .Some(.Warning) } })
+}
+
+test "Commandline: parse failure thresholds parse --failure-threshold style" {
+    check_command_line(["--failure-threshold", "style"], CommandLine { settings: Partial { failure_threshold: .Some(.Style) } })
+}
+
+test "Commandline: fail parsing on garbage input fail parsing --blafoo" {
+    check_command_line_refused(["--blafoo"])
+}
+
+test "Commandline: fail parsing on garbage input fail parsing --require-label foo:bar" {
+    check_command_line_refused(["--require-label", "foo:bar"])
+}

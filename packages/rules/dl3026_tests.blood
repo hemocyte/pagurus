@@ -1,0 +1,81 @@
+// Converted by scripts/port-tests from DL3026Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3026: does not warn on empty allowed registries" {
+    check_catches_not("DL3026", "FROM random.com/debian\n")
+}
+
+test "DL3026: warn on non-allowed registry" {
+    check_catches_with(Settings { allowed_registries: ["docker.io"] }, "DL3026", "FROM random.com/debian\n")
+}
+
+test "DL3026: does not warn on allowed registries" {
+    check_catches_not_with(Settings { allowed_registries: ["random.com", "x.com"] }, "DL3026", "FROM random.com/debian\n")
+}
+
+test "DL3026: doesn't warn on scratch image" {
+    check_catches_not_with(Settings { allowed_registries: ["random.com", "x.com"] }, "DL3026", "FROM scratch\n")
+}
+
+test "DL3026: allows all forms of docker.io" {
+    check_catches_not_with(Settings { allowed_registries: ["docker.io"] }, "DL3026", lines([
+        "FROM ubuntu:18.04 AS builder1",
+        "FROM zemanlx/ubuntu:18.04 AS builder2",
+        "FROM docker.io/zemanlx/ubuntu:18.04 AS builder3",
+    ]))
+}
+
+test "DL3026: allows using previous stages" {
+    check_catches_not_with(Settings { allowed_registries: ["random.com"] }, "DL3026", lines([
+        "FROM random.com/foo AS builder1",
+        "FROM builder1 AS builder2",
+    ]))
+}
+
+test "DL3026: warn on non-allowed wildcard registry" {
+    check_catches_with(Settings { allowed_registries: ["*.random.com"] }, "DL3026", "FROM x.com/debian\n")
+}
+
+test "DL3026: does not warn on allowed wildcard registries" {
+    check_catches_not_with(Settings { allowed_registries: ["*.random.com", "x.com"] }, "DL3026", "FROM foo.random.com/debian\n")
+}
+
+test "DL3026: does not warn on * registry" {
+    check_catches_not_with(Settings { allowed_registries: ["*"] }, "DL3026", lines([
+        "FROM ubuntu:18.04 AS builder1",
+        "FROM zemanlx/ubuntu:18.04 AS builder2",
+        "FROM docker.io/zemanlx/ubuntu:18.04 AS builder3",
+    ]))
+}
+
+test "DL3026: does warn on copy from untrusted registry" {
+    check_catches_with(Settings { allowed_registries: ["trusted.com"] }, "DL3026", "COPY --from=untrusted.com/repo/image:tag /foo /bar\n")
+}
+
+test "DL3026: does not warn on copy from untrusted registry" {
+    check_catches_not_with(Settings { allowed_registries: ["trusted.com"] }, "DL3026", "COPY --from=trusted.com/repo/image:tag /foo /bar\n")
+}
+
+test "DL3026: warn on run with bind mount from untrusted registry" {
+    check_catches_with(Settings { allowed_registries: ["trusted.com"] }, "DL3026", "RUN --mount=type=bind,from=untrusted.com/repo/image:tag,target=/foo foobar\n")
+}
+
+test "DL3026: warn on run with cache mount from untrusted registry" {
+    check_catches_with(Settings { allowed_registries: ["trusted.com"] }, "DL3026", "RUN --mount=type=cache,from=untrusted.com/repo/image:tag,target=/foo foobar\n")
+}
+
+test "DL3026: don't warn on run with bind mount from trusted registry" {
+    check_catches_not_with(Settings { allowed_registries: ["trusted.com"] }, "DL3026", "RUN --mount=type=bind,from=trusted.com/repo/image:tag,target=/foo foobar\n")
+}
+
+test "DL3026: don't warn on run with cache mount from trusted registry" {
+    check_catches_not_with(Settings { allowed_registries: ["trusted.com"] }, "DL3026", "RUN --mount=type=cache,from=trusted.com/repo/image:tag,target=/foo foobar\n")
+}
+
+test "DL3026: distrust all forms of docker.io if trusted registries are given" {
+    check_count(Settings { allowed_registries: ["trusted.com"] }, 3, "DL3026", lines([
+        "FROM ubuntu:18.04 AS builder1",
+        "FROM zemanlx/ubuntu:18.04 AS builder2",
+        "FROM docker.io/zemanlx/ubuntu:18.04 AS builder3",
+    ]))
+}

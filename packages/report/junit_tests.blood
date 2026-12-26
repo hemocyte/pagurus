@@ -1,0 +1,25 @@
+// JUnitSpec.hs of hadolint, converted by hand.
+namespace report
+
+priv const SUITES: str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites id=\"20240229_101112\" name=\"Hadolint run at 2024-02-29 10:11:12\" time=\"0.001\">"
+
+test "JUnit: print empty results" {
+    assert text_of(.JUnit, [], true)
+        == "$SUITES<testsuite id=\"hadolint\" name=\"Hadolint 2.17.0\" time=\"0.001\" failures=\"0\" errors=\"0\"/></testsuites>"
+}
+
+priv const FIRST: str = "<testcase id=\"hadolint.rule.DL2001\" time=\"0.001\"><failure type=\"warning\" message=\"test\" id=\"DL2001\">File: &lt;string&gt;\nLine: 1\nCategory: Hadolint - Dockerfile Static Analysis\nwarning: test\n</failure></testcase>"
+
+test "JUnit: print one failed rule" {
+    let first = rules.Finding { code: "DL2001", severity: .Warning, message: "test", line: 1 }
+    assert text_of(.JUnit, [first], true)
+        == "$SUITES<testsuite id=\"hadolint\" name=\"Hadolint 2.17.0\" time=\"0.001\" failures=\"1\" errors=\"0\">$FIRST</testsuite></testsuites>"
+}
+
+test "JUnit: print multiple failed rules" {
+    let first = rules.Finding { code: "DL2001", severity: .Warning, message: "test", line: 1 }
+    let second = rules.Finding { code: "DL2003", severity: .Info, message: "test 2", line: 3 }
+    let expected = "<testcase id=\"hadolint.rule.DL2003\" time=\"0.001\"><failure type=\"info\" message=\"test 2\" id=\"DL2003\">File: &lt;string&gt;\nLine: 3\nCategory: Hadolint - Dockerfile Static Analysis\ninfo: test 2\n</failure></testcase>"
+    assert text_of(.JUnit, [first, second], true)
+        == "$SUITES<testsuite id=\"hadolint\" name=\"Hadolint 2.17.0\" time=\"0.001\" failures=\"2\" errors=\"0\">$FIRST$expected</testsuite></testsuites>"
+}

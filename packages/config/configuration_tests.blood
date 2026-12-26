@@ -1,0 +1,38 @@
+// Converted by scripts/port-tests from ConfigurationSpec.hs of hadolint. Don't edit.
+namespace config
+
+test "Configuration: override default configuration with empty config" {
+    assert Config.default().with(Partial {}) == Config {}
+}
+
+test "Configuration: override default with specific configuration: no-fail" {
+    assert Config.default().with(Partial { no_fail: .Some(true) }) == Config { no_fail: true }
+}
+
+test "Configuration: override default with specific configuration: no-color" {
+    assert Config.default().with(Partial { no_color: .Some(true) }) == Config { no_color: true }
+}
+
+test "Configuration: empty should not override: no-color" {
+    assert Config.default().with(Partial { no_color: .Some(true) }.then(Partial {})) == Config { no_color: true }
+}
+
+test "Configuration: override default with specific configuration: verbose" {
+    assert Config.default().with(Partial { verbose: .Some(true) }) == Config { verbose: true }
+}
+
+test "Configuration: override default with specific configuration: output-format json" {
+    assert Config.default().with(Partial { formats: [.Json] }) == Config { formats: [.Json] }
+}
+
+test "Configuration: deduplicates the output format when declared twice" {
+    assert Config.default().with(Partial { formats: [.Sarif] }.then(Partial { formats: [.Sarif] })) == Config { formats: [.Sarif] }
+}
+
+test "Configuration: keeps distinct output formats when declared together" {
+    assert Config.default().with(Partial { formats: [.Json] }.then(Partial { formats: [.Sarif] })) == Config { formats: [.Json, .Sarif] }
+}
+
+test "Configuration: override default with specific configuration: disable ignore pragma" {
+    assert Config.default().with(Partial { disable_ignore_pragma: .Some(true) }) == Config { disable_ignore_pragma: true }
+}

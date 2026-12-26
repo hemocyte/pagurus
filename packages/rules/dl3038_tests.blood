@@ -1,0 +1,18 @@
+// Converted by scripts/port-tests from DL3038Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3038: not ok without dnf non-interactive flag" {
+    check_catches("DL3038", "RUN dnf install httpd-2.4.24 && dnf clean all")
+    check_catches("DL3038", "RUN microdnf install httpd-2.4.24 && microdnf clean all")
+    check_on_build_catches("DL3038", "RUN dnf install httpd-2.4.24 && dnf clean all")
+    check_on_build_catches("DL3038", "RUN microdnf install httpd-2.4.24 && microdnf clean all")
+}
+
+test "DL3038: ok with dnf non-interactive flag" {
+    check_catches_not("DL3038", "RUN dnf install -y httpd-2.4.24 && dnf clean all")
+    check_catches_not("DL3038", "RUN microdnf install -y httpd-2.4.24 && microdnf clean all")
+    check_catches_not("DL3038", "RUN notdnf install httpd")
+    check_on_build_catches_not("DL3038", "RUN dnf install -y httpd-2.4.24 && dnf clean all")
+    check_on_build_catches_not("DL3038", "RUN microdnf install -y httpd-2.4.24 && microdnf clean all")
+    check_on_build_catches_not("DL3038", "RUN notdnf install httpd")
+}

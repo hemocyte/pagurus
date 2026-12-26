@@ -1,0 +1,53 @@
+/// DL3066: a user by name.
+namespace rules
+
+pub fn dl3066(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3066",
+        severity: .Info,
+        message: "Non-numeric user-id may not be resolvable by host system",
+    }
+    if !d.has_user() { return [] }
+    let variables: Vec<str> = []
+    // hadolint forgets about a stage when the next one starts.
+    let named: Option<u64> = .None
+    for s in d.steps {
+        match s.instruction {
+            .From(_) => named = .None
+            .User(user) => {
+                named = if is_number(before(user, ":")) || uses_any(user, variables) { .None } else { .Some(s.line) }
+            }
+            .Arg { name, .. } => variables.push(name.clone())
+            .Env(pairs) => {
+                for p in pairs { variables.push(p.key.clone()) }
+            }
+            _ => ()
+        }
+    }
+    if named is .Some(line) { [problem.at(line)] } else { [] }
+}
+
+priv fn is_number(text: str) -> bool {
+    for c: u32 in text.chars() {
+        if !is_digit(c) { return false }
+    }
+    true
+}
+
+/// Whether a text has one of `variables` in it as `$name` or `$${name}`.
+priv fn uses_any(text: str, variables: Vec<str>) -> bool {
+    let names: Vec<str> = []
+    let first = true
+    for part in text.split("$$") {
+        if !first {
+            let name = ""
+            for c: u32 in part.chars() {
+                if c != '_' && !unicode.is_letter(c) && !unicode.is_decimal(c) { break }
+                std.text.push_scalar(mut name, c)
+            }
+            names.push(name)
+        }
+        first = false
+    }
+    variables.any { v => names.contains(v) || text.contains("$${${v}}") }
+}

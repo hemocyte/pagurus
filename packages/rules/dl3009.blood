@@ -1,0 +1,31 @@
+/// DL3009: apt lists that stay in the image.
+namespace rules
+
+pub fn dl3009(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3009",
+        severity: .Info,
+        message: "Delete the apt lists (/var/lib/apt/lists) after installing something",
+    }
+    d.both_with(["apt", "apt-get", "aptitude"]) { steps =>
+        problem.where_it_matters(steps) { s =>
+            s.instruction is .Run(run) && keeps_apt_lists(s.script)
+                && !has_scratch_mount(run.flags, "/var/lib/apt/lists")
+                && !(has_scratch_mount(run.flags, "/var/lib/apt") && has_scratch_mount(run.flags, "/var/cache/apt"))
+        }
+    }
+}
+
+priv fn keeps_apt_lists(script: Script) -> bool {
+    let updates = script.any { c => c.runs(["apt", "apt-get", "aptitude"], ["update"]) }
+    updates && !script.any { c =>
+        c.removes_all(["/var/lib/apt/lists", "/var/lib/apt/lists/", "/var/lib/apt/lists/*"])
+            || c.runs(["apt", "apt-get"], ["distclean", "dist-clean"])
+    }
+}
+
+/// Whether a cache or tmpfs is mounted at a path with `path` in it, so that nothing
+/// there ends up in the image.
+pub fn has_scratch_mount(flags: dockerfile.RunFlags, path: str) -> bool {
+    flags.mounts.any { m => (m.kind is .Cache || m.kind is .Tmpfs) && (m.target ?? "").contains(path) }
+}

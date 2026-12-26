@@ -1,0 +1,17 @@
+/// DL3036: `zypper install` without cleaning up after it.
+namespace rules
+
+pub fn dl3036(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem { code: "DL3036", severity: .Warning, message: "`zypper clean` missing after zypper use." }
+    d.both_with(["zypper"]) { steps =>
+        problem.where_step(steps) { s =>
+            s.instruction is .Run(run)
+                && !has_scratch_mount(run.flags, "/var/cache/zypp")
+                && leaves_cache(
+                    s.script,
+                    { c => c.runs(["zypper"], ["install", "in"]) },
+                    { c => c.runs(["zypper"], ["clean", "cc"]) },
+                )
+        }
+    }
+}

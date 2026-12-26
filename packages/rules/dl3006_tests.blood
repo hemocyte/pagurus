@@ -1,0 +1,90 @@
+// Converted by scripts/port-tests from DL3006Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3006: no untagged" {
+    check_catches("DL3006", "FROM debian")
+}
+
+test "DL3006: no untagged with name" {
+    check_catches("DL3006", "FROM debian AS builder")
+}
+
+test "DL3006: untagged digest is not an error" {
+    check_catches_not("DL3006", "FROM ruby@sha256:f1dbca0f5dbc9")
+}
+
+test "DL3006: untagged digest is not an error (2)" {
+    check_catches_not("DL3006", "FROM ruby:2")
+}
+
+test "DL3006: using args is not an error" {
+    check_catches_not("DL3006", "FROM $${VALUE}")
+}
+
+test "DL3006: local aliases are OK to be untagged" {
+    check_catches_not("DL3006", lines([
+        "FROM golang:1.9.3-alpine3.7 AS build",
+        "RUN foo",
+        "FROM build as unit-test",
+        "RUN bar",
+        "FROM alpine:3.7",
+        "RUN baz",
+    ]))
+    check_on_build_catches_not("DL3006", lines([
+        "FROM golang:1.9.3-alpine3.7 AS build",
+        "RUN foo",
+        "FROM build as unit-test",
+        "RUN bar",
+        "FROM alpine:3.7",
+        "RUN baz",
+    ]))
+}
+
+test "DL3006: other untagged cases are not ok" {
+    check_catches("DL3006", lines([
+        "FROM golang:1.9.3-alpine3.7 AS build",
+        "RUN foo",
+        "FROM node as unit-test",
+        "RUN bar",
+        "FROM alpine:3.7",
+        "RUN baz",
+    ]))
+    check_on_build_catches("DL3006", lines([
+        "FROM golang:1.9.3-alpine3.7 AS build",
+        "RUN foo",
+        "FROM node as unit-test",
+        "RUN bar",
+        "FROM alpine:3.7",
+        "RUN baz",
+    ]))
+}
+
+test "DL3006: scratch" {
+    check_catches_not("DL3006", "FROM scratch")
+}
+
+test "DL3006: a variable inside the name of a previous stage is ok" {
+    check_catches_not("DL3006", lines([
+        "FROM debian:12 AS base-amd64",
+        "FROM debian:12 AS base-arm64",
+        "FROM base-$${TARGETARCH} AS final",
+        "FROM alpine:3 AS img1",
+        "FROM img$$src AS other",
+    ]))
+    check_on_build_catches_not("DL3006", lines([
+        "FROM debian:12 AS base-amd64",
+        "FROM debian:12 AS base-arm64",
+        "FROM base-$${TARGETARCH} AS final",
+        "FROM alpine:3 AS img1",
+        "FROM img$$src AS other",
+    ]))
+}
+
+test "DL3006: a quoted variable is not an error" {
+    check_catches_not("DL3006", "FROM \"$${IMAGE}\"")
+}
+
+test "DL3006: a variable inside the name of an external image is not ok" {
+    check_catches("DL3006", lines(["FROM debian:12 AS base-amd64", "FROM myrepo/app-$${VARIANT}"]))
+    check_on_build_catches("DL3006", lines(["FROM debian:12 AS base-amd64", "FROM myrepo/app-$${VARIANT}"]))
+}

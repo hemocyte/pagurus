@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Checks that the parser from Limulus, as the rules use it, accepts exactly the scripts ShellCheck accepts.
+
+The scripts are the string literals in ShellCheck's own tests and any files named on
+the command line, one script each. `--mutate N` adds N random changes of those, made
+from the seed in `--seed`. ShellCheck reports SC1072 for a script it can't
+parse, and SC1070, SC1088 or SC1089 where it stopped halfway.
+"""
+import argparse, json, os, pathlib, random, re, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SHELLCHECK = ROOT / ".tools/bin/shellcheck"
+STOPPED = {1070, 1088, 1089}
+HEADER = "#!/bin/bash\n"
+
+
+def literals():
+    """The Haskell string literals on the `prop_` lines of ShellCheck's sources."""
+    found = []
+    escape = re.compile(r"\\(?:\s+\\|([abfnrtv\\\"'&])|(\d+)|x([0-9a-fA-F]+))")
+    simple = dict(zip("abfnrtv\\\"'", "\a\b\f\n\r\t\v\\\"'"), **{"&": ""})
+
+    def decode(m):
+        if m[1]:
+            return simple[m[1]]
+        if m[2]:
+            return chr(int(m[2]))
+        return chr(int(m[3], 16)) if m[3] else ""
+
+    for path in sorted((ROOT / ".tools/src/shellcheck/src").rglob("*.hs")):
+        for line in path.read_text().splitlines():
+            if line.startswith("prop_"):
+                for text in re.findall(r'"((?:[^"\\]|\\.)*)"', line.split("=", 1)[-1]):
+                    found.append(escape.sub(decode, text))
+    return found
+
+
+def shellcheck(scripts):
+    """What ShellCheck makes of each script."""
+    out = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for i, script in enumerate(scripts):
+            pathlib.Path(tmp, f"{i:06}").write_text(HEADER + script, newline="")
+        names = [f"{i:06}" for i in range(len(scripts))]
+        codes = {n: set() for n in names}
+
+        def check(batch):
+            run = subprocess.run([SHELLCHECK, "--norc", "-f", "json1", "-S", "style", "--", *batch],
+                                 cwd=tmp, capture_output=True, text=True)
+            return json.loads(run.stdout)["comments"]
+
+        batches = [names[at : at + 200] for at in range(0, len(names), 200)]
+        with ThreadPoolExecutor(max(1, os.cpu_count() - 1)) as pool:
+            for comments in pool.map(check, batches):
+                for c in comments:
+                    codes[c["file"]].add(c["code"])
+        for n in names:
+            out.append("invalid" if 1072 in codes[n] else "stopped" if codes[n] & STOPPED else "ok")
+    return out
+
+
+PIECES = ["'", '"', "`", "$", "(", ")", "{", "}", "[", "]", "$(", "${", "$((", "))", "[[", "]]", "\\", "\n", " ",
+          ";", ";;", "&", "&&", "|", "||", "<", ">", "<<", "<<<", "<<E", ">&", "=", "+=", "!", "#", "*", "?", "@(",
+          "if ", "then ", "fi", "for ", "do ", "done", "case ", "in ", "esac", "while ", "function ", "-a ", "-f "]
+
+
+def mutate(rng, scripts):
+    """A script with a few pieces removed, doubled, inserted or taken from another."""
+    s = rng.choice(scripts)
+    for _ in range(rng.randint(1, 3)):
+        at, to = sorted((rng.randint(0, len(s)), rng.randint(0, len(s))))
+        to = min(to, at + 6)
+        kind = rng.randrange(4)
+        if kind == 0:
+            s = s[:at] + s[to:]
+        elif kind == 1:
+            s = s[:at] + rng.choice(PIECES) + s[at:]
+        elif kind == 2:
+            s = s[:to] + s[at:]
+        else:
+            other = rng.choice(scripts)
+            s = s[:at] + other[rng.randint(0, len(other)):]
+    return s
+
+
+def reparsed(script):
+    """Whether ShellCheck parses parts of the script a second time while checking it.
+    It reports errors there like errors in the script, which itself parses."""
+    return any(mark in script for mark in ("`", "\u00b4", "trap"))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--mutate", type=int, default=0, metavar="N")
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("files", nargs="*")
+    options = parser.parse_args()
+    if not SHELLCHECK.exists():
+        print("skipped, because scripts/setup only has ShellCheck for Linux on x86-64")
+        return 77
+    scripts = [s for s in dict.fromkeys(literals()) if "\0" not in s]
+    rng = random.Random(options.seed)
+    scripts += [mutate(rng, scripts) for _ in range(options.mutate)]
+    for name in options.files:
+        scripts.append(pathlib.Path(name).read_text())
+    probe = ROOT / ".tools/bin/probe"
+    subprocess.run(["blood", "build", "probe.main", "-o", probe, "--release"], cwd=ROOT, check=True,
+                   stdout=subprocess.DEVNULL)
+    ours = subprocess.run([probe], input="\0".join(scripts).encode(), capture_output=True, check=True)
+    ours = ours.stdout.decode().splitlines()
+    theirs = shellcheck(scripts)
+    assert len(ours) == len(theirs) == len(scripts)
+    differ = skipped = 0
+    for script, a, b in zip(scripts, ours, theirs):
+        if a.split()[0] != b and b != "ok" and reparsed(script):
+            skipped += 1
+        elif a.split()[0] != b:
+            differ += 1
+            print(f"{b} in ShellCheck, {a} here: {script!r}")
+    print(f"{len(scripts)} scripts, {differ} differences, {skipped} can't be told")
+    return 1 if differ else 0
+
+
+sys.exit(main())

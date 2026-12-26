@@ -1,0 +1,98 @@
+// Converted by scripts/port-tests from RegressionSpec.hs of hadolint. Don't edit.
+namespace rules
+
+test "Regression: Comments with backslashes at the end are just comments" {
+    check_catches("DL4006", lines([
+        "FROM alpine:3.6",
+        "# The following comment makes hadolint still complain about DL4006",
+        "# \\",
+        "# should solve DL4006",
+        "SHELL [\"/bin/sh\", \"-o\", \"pipefail\", \"-c\"]",
+        "# RUN with pipe. causes DL4006, but should be fixed by above SHELL",
+        "RUN echo \"kaka\" | sed 's/a/o/g' >> /root/afile",
+    ]))
+}
+
+test "Regression: `ARG` can correctly unset variables" {
+    check_none(lines([
+        "FROM alpine:3",
+        "ARG A_WITHOUT_EQ",
+        "ARG A_WITH_EQ=",
+        "HEALTHCHECK NONE",
+        "RUN echo bla",
+    ]))
+}
+
+test "Regression: `ARG` or `ENV` does not reset shell name given by SHELL instruction or shell pragma" {
+    check_shellcheck_passes(lines([
+        "# escape=`",
+        "# hadolint shell=powershell",
+        "",
+        "ARG WINDOWS_VERSION=ltsc2022",
+        "FROM mcr.microsoft.com/windows/servercore:\"$${WINDOWS_VERSION}\" AS jre-and-war",
+        "# $$ProgressPreference: https://github.com/PowerShell/PowerShell/issues/2138#issuecomment-251261324",
+        "SHELL [\"powershell\", \"-Command\", \"$$ErrorActionPreference = 'Stop'; $$ProgressPreference = 'SilentlyContinue';\"]",
+        "",
+        "ARG JAVA_ZIP_URL=\"Provided by docker-bake.hcl\"",
+        "ARG jdkTemp='C:\\jdktemp'",
+        "ARG localArchive=\"$${jdkTemp}\\jdk.zip\"",
+        "RUN New-Item -ItemType Directory -Path $$env:jdkTemp | Out-Null ; `",
+        "    Invoke-WebRequest $$env:JAVA_ZIP_URL -OutFile $$env:localArchive",
+    ]))
+    check_clean(["DL3057"], lines([
+        "# escape=`",
+        "# hadolint shell=powershell",
+        "",
+        "ARG WINDOWS_VERSION=ltsc2022",
+        "FROM mcr.microsoft.com/windows/servercore:\"$${WINDOWS_VERSION}\" AS jre-and-war",
+        "# $$ProgressPreference: https://github.com/PowerShell/PowerShell/issues/2138#issuecomment-251261324",
+        "SHELL [\"powershell\", \"-Command\", \"$$ErrorActionPreference = 'Stop'; $$ProgressPreference = 'SilentlyContinue';\"]",
+        "",
+        "ARG JAVA_ZIP_URL=\"Provided by docker-bake.hcl\"",
+        "ARG jdkTemp='C:\\jdktemp'",
+        "ARG localArchive=\"$${jdkTemp}\\jdk.zip\"",
+        "RUN New-Item -ItemType Directory -Path $$env:jdkTemp | Out-Null ; `",
+        "    Invoke-WebRequest $$env:JAVA_ZIP_URL -OutFile $$env:localArchive",
+    ]))
+}
+
+test "Regression: COPY with a trailing backslash parses" {
+    check_clean(["DL3057"], lines([
+        "FROM alpine:3.18 AS buildstage",
+        "HEALTHCHECK NONE",
+        "FROM alpine:3.18 AS runtime-prep",
+        "HEALTHCHECK NONE",
+        "COPY --from=buildstage /build/go/app/docker-build/cloudformation-expired.json\\",
+        "  /root/cloudformation-expired.json",
+    ]))
+}
+
+test "Regression: COPY with a line continuation between multiple sources parses" {
+    check_clean(["DL3057"], lines(["FROM alpine:3.18", "HEALTHCHECK NONE", "COPY foo bar\\", "  baz /app/"]))
+}
+
+test "Regression: Heredoc followed by a comment parses" {
+    check_clean(["DL3057"], lines([
+        "FROM alpine:3.17",
+        "HEALTHCHECK NONE",
+        "RUN <<EOF",
+        "    echo \"test\"",
+        "EOF",
+        "# comment",
+    ]))
+}
+
+test "Regression: Heredoc followed by another instruction parses" {
+    check_clean(["DL3057"], lines([
+        "FROM alpine:3.17",
+        "HEALTHCHECK NONE",
+        "RUN <<EOF",
+        "    echo foo",
+        "EOF",
+        "WORKDIR /srv",
+    ]))
+}
+
+test "Regression: Empty heredoc followed by a comment parses" {
+    check_clean(["DL3057"], lines(["FROM alpine:3.17", "HEALTHCHECK NONE", "RUN <<EOF", "EOF", "# comment"]))
+}

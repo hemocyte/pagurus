@@ -1,0 +1,20 @@
+/// DL4003: more than one `CMD` in a stage.
+namespace rules
+
+pub fn dl4003(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL4003",
+        severity: .Warning,
+        message: "Multiple `CMD` instructions found. If you list more than one `CMD` then only the last `CMD` will take effect",
+    }
+    let seen = false
+    let out: Vec<Finding> = []
+    for s in d.steps {
+        if s.instruction is .From(_) { seen = false }
+        if s.instruction is .Cmd(_) {
+            if seen { out.push(problem.at(s.line)) }
+            seen = true
+        }
+    }
+    out
+}

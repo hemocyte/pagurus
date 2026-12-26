@@ -1,0 +1,185 @@
+/// DL3058: labels that aren't an email address.
+namespace rules
+
+pub fn dl3058(d: Dockerfile, settings: Settings) -> Vec<Finding> {
+    bad_labels(
+        d,
+        settings.labels_of(.Email),
+        "DL3058",
+        { name => "Label `$name` is not a valid email format - must conform to RFC5322." },
+        { value => !is_email(value) },
+    )
+}
+
+/// Whether a text is an address by RFC 5322, with comments and folded white space,
+/// as Haskell's `email-validate` reads it.
+priv fn is_email(text: str) -> bool {
+    let bytes = std.bytes.of_str(text)
+    let chars = [bytes[i].to_u32() for i in 0..bytes.len()]
+    // The local part counts at most 64 bytes and the address 254, without comments.
+    let (at, local) = match email_local(chars) {
+        .Some(found) => found
+        .None => return false
+    }
+    if local > 64 || !is_at(chars, at, '@') { return false }
+    match email_domain(chars, at + 1) {
+        .Some((end, length)) => end == chars.len() && local + length + 1 <= 254
+        .None => false
+    }
+}
+
+/// The end of the part before the `@` and its length.
+priv fn email_local(chars: Vec<u32>) -> Option<(u64, u64)> {
+    let at: u64 = 0
+    let length: u64 = 0
+    let first = true
+    while first || is_at(chars, at, '.') {
+        let start = skip_comments(chars, if first { at } else { at + 1 })
+        let (end, part) = email_word(chars, start)?
+        at = skip_comments(chars, end)
+        length += if first { part } else { part + 1 }
+        first = false
+    }
+    .Some((at, length))
+}
+
+/// An atom or a quoted string.
+priv fn email_word(chars: Vec<u32>, from: u64) -> Option<(u64, u64)> {
+    let at = from
+    while at < chars.len() && is_atom_char(chars[at]) { at += 1 }
+    if at > from { return .Some((at, at - from)) }
+    if !is_at(chars, from, '"') { return .None }
+    at = skip_folds_once(chars, from + 1)
+    let length: u64 = 2
+    while at < chars.len() && chars[at] != '"' {
+        let end = if chars[at] == '\\' {
+            email_escape(chars, at)?
+        } else {
+            if !is_visible(chars[at]) && !is_old_control(chars[at]) { return .None }
+            at + 1
+        }
+        length += end - at
+        at = end
+        at = skip_folds_once(chars, at)
+    }
+    if at < chars.len() { .Some((at + 1, length)) } else { .None }
+}
+
+/// The end of a name or an address in brackets, and its length.
+priv fn email_domain(chars: Vec<u32>, from: u64) -> Option<(u64, u64)> {
+    if email_label(chars, from) is .Some(label) {
+        let (at, length) = label
+        while is_at(chars, at, '.') {
+            match email_label(chars, at + 1) {
+                .Some((end, part)) => {
+                    at = end
+                    length += part + 1
+                }
+                .None => {
+                    // The last dot may have nothing after it.
+                    at += 1
+                    break
+                }
+            }
+        }
+        if length <= 253 { return .Some((at, length)) }
+    }
+    let at = skip_comments(chars, from)
+    if !is_at(chars, at, '[') { return .None }
+    let length: u64 = 2
+    at = skip_folds_once(chars, at + 1)
+    while at < chars.len() && chars[at] != ']' {
+        let c = chars[at]
+        if c == '[' || c == '\\' || (!is_visible(c) && c != '"' && !is_old_control(c)) { return .None }
+        length += 1
+        at = skip_folds_once(chars, at + 1)
+    }
+    if at < chars.len() { .Some((skip_comments(chars, at + 1), length)) } else { .None }
+}
+
+priv fn email_label(chars: Vec<u32>, from: u64) -> Option<(u64, u64)> {
+    let start = skip_comments(chars, from)
+    let at = start
+    while at < chars.len() && (is_ascii_letter(chars[at]) || is_digit(chars[at]) || (chars[at] == '-' && at > start)) {
+        at += 1
+    }
+    if at == start || at - start > 63 || chars[at - 1] == '-' { return .None }
+    .Some((skip_comments(chars, at), at - start))
+}
+
+/// Skips any comments and folded white space.
+priv fn skip_comments(chars: Vec<u32>, from: u64) -> u64 {
+    let at = from
+    while true {
+        let next = skip_folds_once(chars, at)
+        if email_comment(chars, next) is .Some(end) { next = end }
+        if next == at { return at }
+        at = next
+    }
+    at
+}
+
+/// The end of a comment in parentheses, which may have others in it.
+priv fn email_comment(chars: Vec<u32>, from: u64) -> Option<u64> {
+    if !is_at(chars, from, '(') { return .None }
+    let depth: u64 = 1
+    let at = from + 1
+    while at < chars.len() {
+        let c = chars[at]
+        let fold = skip_folds_once(chars, at)
+        if fold > at {
+            at = fold
+        } else if c == '\\' {
+            at = email_escape(chars, at)?
+        } else if c == '(' {
+            depth += 1
+            at += 1
+        } else if c == ')' {
+            depth -= 1
+            at += 1
+            if depth == 0 { return .Some(at) }
+        } else if is_visible(c) || c == '"' || is_old_control(c) {
+            at += 1
+        } else {
+            return .None
+        }
+    }
+    .None
+}
+
+/// Blanks with at most one line end between them, or line ends each followed by
+/// blanks.
+priv fn skip_folds_once(chars: Vec<u32>, from: u64) -> u64 {
+    let at = skip_blanks(chars, from)
+    if at > from { return after_line_end(chars, at) ?? at }
+    while after_line_end(chars, at) is .Some(end) { at = end }
+    at
+}
+
+priv fn skip_blanks(chars: Vec<u32>, from: u64) -> u64 {
+    let at = from
+    while at < chars.len() && (chars[at] == ' ' || chars[at] == '\t') { at += 1 }
+    at
+}
+
+priv fn after_line_end(chars: Vec<u32>, at: u64) -> Option<u64> {
+    if !is_at(chars, at, '\r') || !is_at(chars, at + 1, '\n') { return .None }
+    let end = skip_blanks(chars, at + 2)
+    if end > at + 2 { .Some(end) } else { .None }
+}
+
+/// A backslash and any ASCII character.
+priv fn email_escape(chars: Vec<u32>, at: u64) -> Option<u64> {
+    if at + 1 < chars.len() && chars[at + 1] < 128 { .Some(at + 2) } else { .None }
+}
+
+priv fn is_atom_char(c: u32) -> bool {
+    is_ascii_letter(c) || is_digit(c) || is_one_of(c, "!#$$%&'*+/=?^_`{|}~-")
+}
+
+/// Printable ASCII apart from quotes and backslashes.
+priv fn is_visible(c: u32) -> bool { c >= 33 && c <= 126 && c != '"' && c != '\\' }
+
+priv fn is_old_control(c: u32) -> bool {
+    (c >= 1 && c <= 8) || c == 11 || c == 12 || (c >= 14 && c <= 31) || c == 127
+}

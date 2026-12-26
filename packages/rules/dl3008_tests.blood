@@ -1,0 +1,69 @@
+// Converted by scripts/port-tests from DL3008Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3008: apt-get version pinning" {
+    check_catches("DL3008", "RUN apt-get update && apt-get install python")
+    check_on_build_catches("DL3008", "RUN apt-get update && apt-get install python")
+}
+
+test "DL3008: apt-get pinned chained" {
+    check_catches_not("DL3008", lines([
+        "RUN apt-get update \\",
+        " && apt-get -yqq --no-install-recommends install nodejs=0.10 \\",
+        " && rm -rf /var/lib/apt/lists/*",
+    ]))
+    check_on_build_catches_not("DL3008", lines([
+        "RUN apt-get update \\",
+        " && apt-get -yqq --no-install-recommends install nodejs=0.10 \\",
+        " && rm -rf /var/lib/apt/lists/*",
+    ]))
+}
+
+test "DL3008: apt-get pinned regression" {
+    check_catches_not("DL3008", lines([
+        "RUN apt-get update && apt-get install --no-install-recommends -y \\",
+        "python-demjson=2.2.2* \\",
+        "wget=1.16.1* \\",
+        "git=1:2.5.0* \\",
+        "ruby=1:2.1.*",
+    ]))
+    check_on_build_catches_not("DL3008", lines([
+        "RUN apt-get update && apt-get install --no-install-recommends -y \\",
+        "python-demjson=2.2.2* \\",
+        "wget=1.16.1* \\",
+        "git=1:2.5.0* \\",
+        "ruby=1:2.1.*",
+    ]))
+}
+
+test "DL3008: apt-get version" {
+    check_catches_not("DL3008", "RUN apt-get install -y python=1.2.2")
+    check_on_build_catches_not("DL3008", "RUN apt-get install -y python=1.2.2")
+}
+
+test "DL3008: apt-get version (2)" {
+    check_catches_not("DL3008", "RUN apt-get install ./wkhtmltox_0.12.5-1.bionic_amd64.deb")
+    check_on_build_catches_not("DL3008", "RUN apt-get install ./wkhtmltox_0.12.5-1.bionic_amd64.deb")
+}
+
+test "DL3008: apt-get pinned" {
+    check_catches_not("DL3008", "RUN apt-get -y --no-install-recommends install nodejs=0.10")
+    check_on_build_catches_not("DL3008", "RUN apt-get -y --no-install-recommends install nodejs=0.10")
+}
+
+test "DL3008: apt-get tolerate target-release" {
+    check_catches_not("DL3008", lines([
+        "RUN set -e &&\\",
+        " echo \"deb http://http.debian.net/debian jessie-backports main\" > /etc/apt/sources.list.d/jessie-backports.list &&\\",
+        " apt-get update &&\\",
+        " apt-get install -y --no-install-recommends -t jessie-backports openjdk-8-jdk=8u131-b11-1~bpo8+1 &&\\",
+        " rm -rf /var/lib/apt/lists/*",
+    ]))
+    check_on_build_catches_not("DL3008", lines([
+        "RUN set -e &&\\",
+        " echo \"deb http://http.debian.net/debian jessie-backports main\" > /etc/apt/sources.list.d/jessie-backports.list &&\\",
+        " apt-get update &&\\",
+        " apt-get install -y --no-install-recommends -t jessie-backports openjdk-8-jdk=8u131-b11-1~bpo8+1 &&\\",
+        " rm -rf /var/lib/apt/lists/*",
+    ]))
+}

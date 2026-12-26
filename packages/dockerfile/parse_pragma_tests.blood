@@ -1,0 +1,82 @@
+// Converted by scripts/port-tests from ParsePragmaSpec.hs of language-docker. Don't edit.
+namespace dockerfile
+
+test "Pragma: # escape = \\" {
+    check_ast("# escape = \\\\\n", [.Escape('\\')])
+}
+
+test "Pragma: #escape=`" {
+    check_ast("#escape=`\n", [.Escape('`')])
+}
+
+test "Pragma: # escape=`" {
+    check_ast("# escape=`\n", [.Escape('`')])
+}
+
+test "Pragma: #escape =`" {
+    check_ast("#escape =`\n", [.Escape('`')])
+}
+
+test "Pragma: #escape= `" {
+    check_ast("#escape= `\n", [.Escape('`')])
+}
+
+test "Pragma: # escape =`" {
+    check_ast("# escape =`\n", [.Escape('`')])
+}
+
+test "Pragma: #escape = `" {
+    check_ast("#escape = `\n", [.Escape('`')])
+}
+
+test "Pragma: # escape = `" {
+    check_ast("# escape = `\n", [.Escape('`')])
+}
+
+test "Pragma: # Escape = `" {
+    check_ast("# escape = `\n", [.Escape('`')])
+}
+
+test "Pragma: # ESCAPE = `" {
+    check_ast("# escape = `\n", [.Escape('`')])
+}
+
+test "Pragma: #syntax=docker/dockerfile:1.0" {
+    check_ast("#syntax=docker/dockerfile:1.0\n", [.Syntax("docker/dockerfile:1.0")])
+}
+
+test "Pragma: # syntax=docker/dockerfile:1.0" {
+    check_ast("# syntax=docker/dockerfile:1.0\n", [.Syntax("docker/dockerfile:1.0")])
+}
+
+test "Pragma: #syntax =docker/dockerfile:1.0" {
+    check_ast("#syntax =docker/dockerfile:1.0\n", [.Syntax("docker/dockerfile:1.0")])
+}
+
+test "Pragma: #syntax= docker/dockerfile:1.0" {
+    check_ast("#syntax= docker/dockerfile:1.0\n", [.Syntax("docker/dockerfile:1.0")])
+}
+
+test "Pragma: # syntax =docker/dockerfile:1.0" {
+    check_ast("# syntax =docker/dockerfile:1.0\n", [.Syntax("docker/dockerfile:1.0")])
+}
+
+test "Pragma: #syntax = docker/dockerfile:1.0" {
+    check_ast("#syntax = docker/dockerfile:1.0\n", [.Syntax("docker/dockerfile:1.0")])
+}
+
+test "Pragma: # syntax= docker/dockerfile:1.0" {
+    check_ast("# syntax= docker/dockerfile:1.0\n", [.Syntax("docker/dockerfile:1.0")])
+}
+
+test "Pragma: # syntax = docker/dockerfile:1.0" {
+    check_ast("# syntax = docker/dockerfile:1.0\n", [.Syntax("docker/dockerfile:1.0")])
+}
+
+test "Pragma: # Syntax = docker/dockerfile:1.0" {
+    check_ast("# syntax = docker/dockerfile:1.0\n", [.Syntax("docker/dockerfile:1.0")])
+}
+
+test "Pragma: # SYNTAX = docker/dockerfile:1.0" {
+    check_ast("# syntax = docker/dockerfile:1.0\n", [.Syntax("docker/dockerfile:1.0")])
+}

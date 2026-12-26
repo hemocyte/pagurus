@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Builds the program into build/hemolint, or where the first argument says. This is also what a
+# release has. On Linux it's static, so it runs on any distribution and starts sooner. It
+# doesn't use AVX2 there, because that makes Hemolint no faster and older processors don't have it.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+out=${1:-build/hemolint}
+PATH=$PATH:$HOME/.blood/bin
+work=$(mktemp -d)
+trap 'rm -r "$work"' EXIT
+if [ "$(uname -s)" = Linux ]; then
+  export BLOOD_CPU=generic
+  if echo 'int main(void) { return 0; }' | clang -static-pie -x c - -o "$work/static" 2> "$work/log" && "$work/static"; then
+    export BLOOD_CC=$PWD/scripts/lib/link-static
+  else
+    echo "build: there's no static C library here, so the program needs the one of this system" >&2
+  fi
+fi
+# Downloads what package.lock names, when it isn't there yet.
+blood pkg fetch > /dev/null
+# The linker warns about `dlopen` in a static program. Blood only asks it whether a library is
+# loaded, so that's fine. The output only matters after a failure.
+if ! blood build packages/hemolint --release -o "$out" > "$work/log" 2>&1; then
+  cat "$work/log" >&2
+  exit 1
+fi
+echo "built $out"

@@ -1,0 +1,88 @@
+/// Text functions that work like the ones hadolint uses, which count Unicode white
+/// space.
+namespace rules
+
+pub fn is_space(c: u32) -> bool {
+    c == ' ' || (c >= 9 && c <= 13) || c == 0xa0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200a) || c == 0x202f
+        || c == 0x205f || c == 0x3000
+}
+
+/// The parts of a text between white space.
+pub fn words(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let word = ""
+    for c: u32 in text.chars() {
+        if !is_space(c) {
+            std.text.push_scalar(mut word, c)
+        } else if !word.is_empty() {
+            out.push(std.mem.take(mut word))
+        }
+    }
+    if !word.is_empty() { out.push(word) }
+    out
+}
+
+/// The text without white space at both ends.
+pub fn strip(text: str) -> str {
+    let from: u64 = 0
+    let to: u64 = 0
+    let at: u64 = 0
+    let started = false
+    for c: u32 in text.chars() {
+        let next = at + std.text.from_scalar(c).len()
+        if !is_space(c) {
+            if !started { from = at }
+            started = true
+            to = next
+        }
+        at = next
+    }
+    text[from..to].clone()
+}
+
+/// The text without quotes at both ends.
+pub fn drop_quotes(text: str) -> view str {
+    let from: u64 = 0
+    let to = text.len()
+    while from < to && is_quote(text.byte(from)) { from += 1 }
+    while to > from && is_quote(text.byte(to - 1)) { to -= 1 }
+    text[from..to]
+}
+
+priv fn is_quote(b: u8) -> bool { b == '"' || b == '\'' }
+
+/// The parts between line ends. A last line without one counts too.
+pub fn lines_of(text: str) -> Vec<str> {
+    let out = text.split("\n")
+    if out.len() > 0 && out[out.len() - 1].is_empty() { out.truncate(out.len() - 1) }
+    out
+}
+
+/// Whether `text` is in `texts`. A list of constants for that needs no memory, unlike a
+/// `Vec<str>`.
+pub fn is_any_of(text: str, texts: [str]) -> bool {
+    for t in texts {
+        if t == text { return true }
+    }
+    false
+}
+
+/// The text after the last slash.
+pub fn base_name(path: str) -> view str {
+    let from = path.len()
+    while from > 0 && path.byte(from - 1) != '/' { from -= 1 }
+    path[from..]
+}
+
+/// The text before the first `mark`, or all of it.
+pub fn before(text: str, mark: str) -> view str { text[..text.find_sub_in(0, text.len(), mark) ?? text.len()] }
+
+pub fn is_digit(c: u32) -> bool { c >= '0' && c <= '9' }
+
+pub fn is_ascii_letter(c: u32) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
+
+/// Whether `c` is in `set`.
+pub fn is_one_of(c: u32, set: str) -> bool { set.contains(std.text.from_scalar(c)) }
+
+/// Whether there is a character at `at` and it's `c`.
+pub fn is_at(chars: Vec<u32>, at: u64, c: u32) -> bool { at < chars.len() && chars[at] == c }

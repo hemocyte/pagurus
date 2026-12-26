@@ -1,0 +1,72 @@
+// Converted by scripts/port-tests from DL3059Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3059: ok with no `RUN` at all" {
+    check_catches_not("DL3059", "FROM debian:10")
+}
+
+test "DL3059: ok with one `RUN`" {
+    check_catches_not("DL3059", "RUN /foo.sh")
+}
+
+test "DL3059: ok with two not consecutive `RUN`" {
+    check_catches_not("DL3059", "RUN /foo.sh\nWORKDIR /\nRUN /bar.sh")
+}
+
+test "DL3059: not ok with two consecutive `RUN`s" {
+    check_catches("DL3059", "RUN /foo.sh\nRUN /bar.sh")
+}
+
+test "DL3059: not ok with two `RUN`s separated by a comment" {
+    check_catches("DL3059", "RUN /foo.sh\n# a comment\nRUN /bar.sh")
+}
+
+test "DL3059: not ok with two `RUN`s separated by two comment" {
+    check_catches("DL3059", "RUN /foo.sh\n# a comment\n# another comment\nRUN /bar.sh")
+}
+
+test "DL3059: ok with one `RUN` after a comment" {
+    check_catches_not("DL3059", "# a comment\nRUN /foo.sh")
+}
+
+test "DL3059: ok with two consecutive `RUN`s when flags are different 1" {
+    check_catches_not("DL3059", "RUN --mount=type=secret,id=foo /foo.sh\nRUN /bar.sh")
+}
+
+test "DL3059: ok with two consecutive `RUN`s when flags are different 2" {
+    check_catches_not("DL3059", lines([
+        "RUN --mount=type=secret,id=foo /foo.sh",
+        "RUN --mount=type=secret,id=bar /bar.sh",
+    ]))
+}
+
+test "DL3059: not ok with two consecutive `RUN`s when flags are equal" {
+    check_catches("DL3059", lines([
+        "RUN --mount=type=secret,id=foo /foo.sh",
+        "RUN --mount=type=secret,id=foo /bar.sh",
+    ]))
+}
+
+test "DL3059: ok with two consecutive `RUN`s when commands are chained 1" {
+    check_catches_not("DL3059", lines(["RUN foo && bar", "RUN foobar"]))
+}
+
+test "DL3059: ok with two consecutive `RUN`s when commands are chained 2" {
+    check_catches_not("DL3059", lines(["RUN foo; bar", "RUN foobar"]))
+}
+
+test "DL3059: ok with two consecutive `RUN`s when commands are chained 3" {
+    check_catches_not("DL3059", lines(["RUN foobar", "RUN foo && bar"]))
+}
+
+test "DL3059: ok with two consecutive `RUN`s when commands are chained 4" {
+    check_catches_not("DL3059", lines(["RUN foobar", "RUN foo; bar"]))
+}
+
+test "DL3059: ok with two consecutive `RUN`s when commands are chained 5" {
+    check_catches_not("DL3059", lines(["RUN foo && bar", "RUN foo; bar"]))
+}
+
+test "DL3059: not ok when more than one `RUN` has just one command in a row" {
+    check_catches("DL3059", lines(["RUN foo && bar", "RUN foo", "RUN bar"]))
+}

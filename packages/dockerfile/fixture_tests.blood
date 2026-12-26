@@ -1,0 +1,262 @@
+// Converted by scripts/port-tests from IntegrationSpec.hs of language-docker. Don't edit.
+namespace dockerfile
+
+test "fixture as file: 1.Dockerfile" {
+    check_parses(std.bytes.of_str(lines([
+        "FROM foo:7-slim",
+        "",
+        "# An extra space after the env value should be no problem",
+        "ENV container=false\\",
+        "    container2=true ",
+        "",
+        "ENV A=\"a.sh\" D=\"c\"\\",
+        "    B=\"installDBBinaries.sh\" ",
+        "",
+        "ENV X \"Y\" Z",
+        "",
+        "ENV DOG=Rex\\ The\\ Dog\\ ",
+        "    CAT=Top\\ Cat",
+        "",
+        "ENV DOCKER_TLS_CERTDIR=",
+        "ENV foo\\ a=afoo' bar 'baz\"qu\\\"z\"",
+        "ENV BASE_PATH\t\t/var/spool/apt-mirror",
+    ])))
+}
+
+test "fixture as file: 2.Dockerfile" {
+    check_parses(std.bytes.of_str(lines([
+        "FROM scratch",
+        "",
+        "RUN set -ex; \\",
+        "\tapt-get update; \\",
+        "\tif ! which gpg; then \\",
+        "\t\tapt-get install -y --no-install-recommends gnupg; \\",
+        "\tfi; \\",
+        "\tif ! gpg --version | grep -q '^gpg (GnuPG) 1\\.'; then \\",
+        "# Ubuntu includes \"gnupg\" (not \"gnupg2\", but still 2.x), but not dirmngr, and gnupg 2.x requires dirmngr",
+        "# so, if we're not running gnupg 1.x, explicitly install dirmngr too",
+        "\t\tapt-get install -y --no-install-recommends dirmngr; \\",
+        "\tfi; \\",
+        "\trm -rf /var/lib/apt/lists/*",
+        "",
+        "ONBUILD ENV RUNNER_CMD_EXEC=$${RUNNER_CMD_EXEC:-\"java \\$$JAVA_OPTS -jar /runtime/server.jar \\$$JAR_OPTS\"}",
+        "ENV BUNDLE_WITHOUT=$${bundle_without:-'development test'}",
+    ])))
+}
+
+test "fixture as file: 3.Dockerfile" {
+    check_parses(std.bytes.of_str(lines([
+        "# escape = `",
+        "",
+        "FROM debian:10",
+        "",
+        "RUN first cmd `",
+        " && second cmd",
+    ])))
+}
+
+test "fixture as file: 4.Dockerfile" {
+    check_parses(std.bytes.of_str(lines([
+        "#syntax=docker/dockerfile:1.0",
+        "# escape = `",
+        "",
+        "FROM debian:10",
+        "",
+        "RUN first cmd `",
+        " && second cmd `",
+        " && command C:\\some\\windows\\style\\path",
+    ])))
+}
+
+test "fixture as file: 5.Dockerfile" {
+    check_parses(std.bytes.of_str(lines([
+        "# this will prevent the pragma from taking effect",
+        "#syntax=docker/dockerfile:1.0",
+        "# escape = `",
+        "",
+        "FROM debian:10",
+        "",
+        "RUN first cmd \\",
+        " && second cmd",
+    ])))
+}
+
+test "fixture as text: 1.Dockerfile" {
+    check_parses(std.bytes.of_str(lines([
+        "FROM foo:7-slim\r",
+        "\r",
+        "# An extra space after the env value should be no problem\r",
+        "ENV container=false\\\r",
+        "    container2=true \r",
+        "\r",
+        "ENV A=\"a.sh\" D=\"c\"\\\r",
+        "    B=\"installDBBinaries.sh\" \r",
+        "\r",
+        "ENV X \"Y\" Z\r",
+        "\r",
+        "ENV DOG=Rex\\ The\\ Dog\\ \r",
+        "    CAT=Top\\ Cat\r",
+        "\r",
+        "ENV DOCKER_TLS_CERTDIR=\r",
+        "ENV foo\\ a=afoo' bar 'baz\"qu\\\"z\"\r",
+        "ENV BASE_PATH\t\t/var/spool/apt-mirror\r",
+    ])))
+}
+
+test "fixture as text: 2.Dockerfile" {
+    check_parses(std.bytes.of_str(lines([
+        "FROM scratch",
+        "",
+        "RUN set -ex; \\",
+        "\tapt-get update; \\",
+        "\tif ! which gpg; then \\",
+        "\t\tapt-get install -y --no-install-recommends gnupg; \\",
+        "\tfi; \\",
+        "\tif ! gpg --version | grep -q '^gpg (GnuPG) 1\\.'; then \\",
+        "# Ubuntu includes \"gnupg\" (not \"gnupg2\", but still 2.x), but not dirmngr, and gnupg 2.x requires dirmngr",
+        "# so, if we're not running gnupg 1.x, explicitly install dirmngr too",
+        "\t\tapt-get install -y --no-install-recommends dirmngr; \\",
+        "\tfi; \\",
+        "\trm -rf /var/lib/apt/lists/*",
+        "",
+        "ONBUILD ENV RUNNER_CMD_EXEC=$${RUNNER_CMD_EXEC:-\"java \\$$JAVA_OPTS -jar /runtime/server.jar \\$$JAR_OPTS\"}",
+        "ENV BUNDLE_WITHOUT=$${bundle_without:-'development test'}",
+    ])))
+}
+
+test "fixture as text: 3.Dockerfile" {
+    check_parses(std.bytes.of_str(lines([
+        "# escape = `",
+        "",
+        "FROM debian:10",
+        "",
+        "RUN first cmd `",
+        " && second cmd",
+    ])))
+}
+
+test "fixture as text: 4.Dockerfile" {
+    check_parses(std.bytes.of_str(lines([
+        "#syntax=docker/dockerfile:1.0",
+        "# escape = `",
+        "",
+        "FROM debian:10",
+        "",
+        "RUN first cmd `",
+        " && second cmd `",
+        " && command C:\\some\\windows\\style\\path",
+    ])))
+}
+
+test "fixture as text: 5.Dockerfile" {
+    check_parses(std.bytes.of_str(lines([
+        "# this will prevent the pragma from taking effect",
+        "#syntax=docker/dockerfile:1.0",
+        "# escape = `",
+        "",
+        "FROM debian:10",
+        "",
+        "RUN first cmd \\",
+        " && second cmd",
+    ])))
+}
+
+test "fixture as text: 1.Dockerfile crlf" {
+    check_parses(std.bytes.of_str(lines([
+        "FROM foo:7-slim",
+        "",
+        "# An extra space after the env value should be no problem",
+        "ENV container=false\\",
+        "    container2=true ",
+        "",
+        "ENV A=\"a.sh\" D=\"c\"\\",
+        "    B=\"installDBBinaries.sh\" ",
+        "",
+        "ENV X \"Y\" Z",
+        "",
+        "ENV DOG=Rex\\ The\\ Dog\\ ",
+        "    CAT=Top\\ Cat",
+        "",
+        "ENV DOCKER_TLS_CERTDIR=",
+        "ENV foo\\ a=afoo' bar 'baz\"qu\\\"z\"",
+        "ENV BASE_PATH\t\t/var/spool/apt-mirror",
+    ])))
+}
+
+test "fixture as text: 2.Dockerfile crlf" {
+    check_parses(std.bytes.of_str(lines([
+        "FROM scratch\r",
+        "\r",
+        "RUN set -ex; \\\r",
+        "\tapt-get update; \\\r",
+        "\tif ! which gpg; then \\\r",
+        "\t\tapt-get install -y --no-install-recommends gnupg; \\\r",
+        "\tfi; \\\r",
+        "\tif ! gpg --version | grep -q '^gpg (GnuPG) 1\\.'; then \\\r",
+        "# Ubuntu includes \"gnupg\" (not \"gnupg2\", but still 2.x), but not dirmngr, and gnupg 2.x requires dirmngr\r",
+        "# so, if we're not running gnupg 1.x, explicitly install dirmngr too\r",
+        "\t\tapt-get install -y --no-install-recommends dirmngr; \\\r",
+        "\tfi; \\\r",
+        "\trm -rf /var/lib/apt/lists/*\r",
+        "\r",
+        "ONBUILD ENV RUNNER_CMD_EXEC=$${RUNNER_CMD_EXEC:-\"java \\$$JAVA_OPTS -jar /runtime/server.jar \\$$JAR_OPTS\"}\r",
+        "ENV BUNDLE_WITHOUT=$${bundle_without:-'development test'}\r",
+    ])))
+}
+
+test "fixture as text: 3.Dockerfile crlf" {
+    check_parses(std.bytes.of_str(lines([
+        "# escape = `\r",
+        "\r",
+        "FROM debian:10\r",
+        "\r",
+        "RUN first cmd `\r",
+        " && second cmd\r",
+    ])))
+}
+
+test "fixture as text: 4.Dockerfile crlf" {
+    check_parses(std.bytes.of_str(lines([
+        "#syntax=docker/dockerfile:1.0\r",
+        "# escape = `\r",
+        "\r",
+        "FROM debian:10\r",
+        "\r",
+        "RUN first cmd `\r",
+        " && second cmd `\r",
+        " && command C:\\some\\windows\\style\\path\r",
+    ])))
+}
+
+test "fixture as text: 5.Dockerfile crlf" {
+    check_parses(std.bytes.of_str(lines([
+        "# this will prevent the pragma from taking effect\r",
+        "#syntax=docker/dockerfile:1.0\r",
+        "# escape = `\r",
+        "\r",
+        "FROM debian:10\r",
+        "\r",
+        "RUN first cmd \\\r",
+        " && second cmd\r",
+    ])))
+}
+
+test "fixture as file: Dockerfile UTF-8 with BOM" {
+    check_parses([239, 187, 191, 70, 82, 79, 77, 32, 100, 101, 98, 105, 97, 110, 58, 49, 49, 10, 85, 83, 69, 82, 32, 114, 111, 111, 116, 10, 82, 85, 78, 32, 102, 111, 111, 32, 98, 97, 114, 10])
+}
+
+test "fixture as file: Dockerfile UTF-16 Little Endian with BOM" {
+    check_parses([255, 254, 70, 0, 82, 0, 79, 0, 77, 0, 32, 0, 100, 0, 101, 0, 98, 0, 105, 0, 97, 0, 110, 0, 58, 0, 49, 0, 49, 0, 10, 0, 85, 0, 83, 0, 69, 0, 82, 0, 32, 0, 114, 0, 111, 0, 111, 0, 116, 0, 10, 0, 82, 0, 85, 0, 78, 0, 32, 0, 102, 0, 111, 0, 111, 0, 32, 0, 98, 0, 97, 0, 114, 0, 10, 0])
+}
+
+test "fixture as file: Dockerfile UTF-16 Big Endian with BOM" {
+    check_parses([254, 255, 0, 70, 0, 82, 0, 79, 0, 77, 0, 32, 0, 100, 0, 101, 0, 98, 0, 105, 0, 97, 0, 110, 0, 58, 0, 49, 0, 49, 0, 10, 0, 85, 0, 83, 0, 69, 0, 82, 0, 32, 0, 114, 0, 111, 0, 111, 0, 116, 0, 10, 0, 82, 0, 85, 0, 78, 0, 32, 0, 102, 0, 111, 0, 111, 0, 32, 0, 98, 0, 97, 0, 114, 0, 10])
+}
+
+test "fixture as file: Dockerfile UTF-32 Little Endian with BOM" {
+    check_parses([255, 254, 0, 0, 70, 0, 0, 0, 82, 0, 0, 0, 79, 0, 0, 0, 77, 0, 0, 0, 32, 0, 0, 0, 100, 0, 0, 0, 101, 0, 0, 0, 98, 0, 0, 0, 105, 0, 0, 0, 97, 0, 0, 0, 110, 0, 0, 0, 58, 0, 0, 0, 49, 0, 0, 0, 49, 0, 0, 0, 10, 0, 0, 0, 85, 0, 0, 0, 83, 0, 0, 0, 69, 0, 0, 0, 82, 0, 0, 0, 32, 0, 0, 0, 114, 0, 0, 0, 111, 0, 0, 0, 111, 0, 0, 0, 116, 0, 0, 0, 10, 0, 0, 0, 82, 0, 0, 0, 85, 0, 0, 0, 78, 0, 0, 0, 32, 0, 0, 0, 102, 0, 0, 0, 111, 0, 0, 0, 111, 0, 0, 0, 32, 0, 0, 0, 98, 0, 0, 0, 97, 0, 0, 0, 114, 0, 0, 0, 10, 0, 0, 0])
+}
+
+test "fixture as file: Dockerfile UTF-32 Big Endian with BOM" {
+    check_parses([0, 0, 254, 255, 0, 0, 0, 70, 0, 0, 0, 82, 0, 0, 0, 79, 0, 0, 0, 77, 0, 0, 0, 32, 0, 0, 0, 100, 0, 0, 0, 101, 0, 0, 0, 98, 0, 0, 0, 105, 0, 0, 0, 97, 0, 0, 0, 110, 0, 0, 0, 58, 0, 0, 0, 49, 0, 0, 0, 49, 0, 0, 0, 10, 0, 0, 0, 85, 0, 0, 0, 83, 0, 0, 0, 69, 0, 0, 0, 82, 0, 0, 0, 32, 0, 0, 0, 114, 0, 0, 0, 111, 0, 0, 0, 111, 0, 0, 0, 116, 0, 0, 0, 10, 0, 0, 0, 82, 0, 0, 0, 85, 0, 0, 0, 78, 0, 0, 0, 32, 0, 0, 0, 102, 0, 0, 0, 111, 0, 0, 0, 111, 0, 0, 0, 32, 0, 0, 0, 98, 0, 0, 0, 97, 0, 0, 0, 114, 0, 0, 0, 10])
+}

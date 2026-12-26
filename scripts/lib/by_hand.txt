@@ -1,0 +1,13 @@
+# Upstream tests that scripts/port-tests doesn't convert, one per line:
+#   spec | name of the test, or * for all | file with the port, or "not ported: reason"
+language-docker/Language/Docker/PrettyPrintSpec.hs | * | not ported: hadolint never prints a Dockerfile, so Hemolint has no pretty printer
+hadolint/Hadolint/Formatter/JUnitSpec.hs | * | packages/report/junit_tests.blood
+hadolint/Hadolint/Formatter/ParseErrorSpec.hs | * | packages/report/parse_error_tests.blood
+hadolint/Hadolint/ShellSpec.hs | * | packages/rules/command_tests.blood
+hadolint/Hadolint/Rule/DL3026Spec.hs | names the allowed registry in the error message | packages/rules/dl3026_message_tests.blood
+hadolint/Hadolint/Rule/DL3026Spec.hs | names multiple allowed registries in the error message | packages/rules/dl3026_message_tests.blood
+language-docker/Language/Docker/IntegrationSpec.hs | ensure the pretty printer respects escape pragmas | not ported: compares a pretty-printed Dockerfile; parse_pragma_tests.blood covers the escape character
+language-docker/Language/Docker/IntegrationSpec.hs | ensure escape character '\\' is used as default | not ported: compares a pretty-printed Dockerfile; parse_pragma_tests.blood covers the escape character
+language-docker/Language/Docker/IntegrationSpec.hs | ensure the printer ignores escape pragmas in the wrong place | not ported: compares a pretty-printed Dockerfile; parse_pragma_tests.blood covers the escape character
+language-docker/Language/Docker/IntegrationSpec.hs | * | packages/dockerfile/fixture_tests.blood
+hadolint/Hadolint/Formatter/SonarQubeSpec.hs | use custom file path from --file-path-in-report | packages/report/report_tests.blood

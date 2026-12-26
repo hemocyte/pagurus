@@ -1,0 +1,13 @@
+/// DL3065: `FROM --platform` with the platform it would have anyway.
+namespace rules
+
+pub fn dl3065(d: Dockerfile) -> Vec<Finding> {
+    Problem {
+        code: "DL3065",
+        severity: .Warning,
+        message: "Setting `FROM --platform` to predefined `$$TARGETPLATFORM` in is redundant as this is the default behavior",
+    }.where_step(d.steps) { s =>
+        s.instruction is .From(base) && base.platform is .Some(platform)
+            && (platform == "$$TARGETPLATFORM" || platform == "$${TARGETPLATFORM}")
+    }
+}

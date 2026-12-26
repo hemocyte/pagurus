@@ -1,0 +1,15 @@
+/// JSON objects for Codacy, one after the other.
+namespace report
+
+pub fn codacy(files: Vec<Checked>) -> str {
+    let out = ""
+    for c in files {
+        if c.error is .Some(e) { out.push(codacy_item(c.source, e.line, e.excerpt, "DL1000")) }
+        for f in c.findings { out.push(codacy_item(c.file, f.line, f.message, f.code)) }
+    }
+    out
+}
+
+priv fn codacy_item(file: str, line: u64, message: str, code: str) -> str {
+    "{\"filename\":${quoted(file)},\"line\":$line,\"message\":${quoted(message)},\"patternId\":${quoted(code)}}"
+}

@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Checks that every file with the version of Hemolint has the same one, that all packages of Limulus come
+from one version, and that the docs name the right version of Blood.
+
+    scripts/check-version          fails if they differ
+    scripts/check-version v0.1.0   also if they aren't this one
+"""
+import pathlib, re, sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "lib"))
+import versions
+
+wanted = sys.argv[1].removeprefix("v") if len(sys.argv) > 1 else versions.current()
+places = versions.stated()
+wrong = [(path, version) for path, version in places if version != wanted]
+for path, version in wrong:
+    print(f"{path} has {version or 'no version'}, not {wanted}")
+limulus = versions.limulus()
+for path, version in limulus:
+    if version != limulus[0][1]:
+        print(f"{path} has Limulus {version}, and {limulus[0][0]} has {limulus[0][1]}")
+        wrong.append((path, version))
+toolchain = re.search(r'toolchain: "(.*?)"', (versions.ROOT / "workspace.blood").read_text())[1]
+for name in "README.md", "CONTRIBUTING.md":
+    # The part on speed says what was measured, which may be older.
+    text = re.sub(r"(?s)<!-- benchmark -->.*<!-- /benchmark -->", "", (versions.ROOT / name).read_text())
+    for blood in set(re.findall(r"Blood (\d+\.\d+\.\d+)", text)) - {toolchain}:
+        print(f"{name} says Blood {blood}, and workspace.blood {toolchain}")
+        wrong.append((name, blood))
+print(f"{len(places)} places with the version {wanted} and {len(limulus)} with Limulus {limulus[0][1]}, {len(wrong)} wrong")
+sys.exit(1 if wrong else 0)

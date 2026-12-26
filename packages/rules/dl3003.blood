@@ -1,0 +1,7 @@
+/// DL3003: `cd` instead of `WORKDIR`.
+namespace rules
+
+pub fn dl3003(d: Dockerfile) -> Vec<Finding> {
+    Problem { code: "DL3003", severity: .Warning, message: "Use WORKDIR to switch to a directory" }
+        .where_run(d.steps) { script => script.uses("cd") }
+}

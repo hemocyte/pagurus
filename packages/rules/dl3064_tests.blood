@@ -1,0 +1,103 @@
+// Converted by scripts/port-tests from DL3064Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3064: ok: no ARG, no ENV" {
+    check_catches_not("DL3064", lines(["FROM debian:bullseye", "RUN foobar"]))
+    check_on_build_catches_not("DL3064", lines(["FROM debian:bullseye", "RUN foobar"]))
+}
+
+test "DL3064: ok: ARG no sensitive data, no ENV" {
+    check_catches_not("DL3064", lines(["ARG foobar", "FROM debian:bullseye", "RUN foobar"]))
+    check_on_build_catches_not("DL3064", lines(["ARG foobar", "FROM debian:bullseye", "RUN foobar"]))
+}
+
+test "DL3064: ok: no ARG, ENV no sensitive data" {
+    check_catches_not("DL3064", lines(["FROM debian:bullseye", "ENV foobar=barfoo", "RUN foobar"]))
+    check_on_build_catches_not("DL3064", lines(["FROM debian:bullseye", "ENV foobar=barfoo", "RUN foobar"]))
+}
+
+test "DL3064: not ok: ARG with sensitive data" {
+    check_catches("DL3064", lines(["ARG AWS_ACCESS_KEY_ID", "FROM debian:bullseye", "RUN foobar"]))
+    check_on_build_catches("DL3064", lines(["ARG AWS_ACCESS_KEY_ID", "FROM debian:bullseye", "RUN foobar"]))
+}
+
+test "DL3064: not ok: ARG with sensitive data, different casing" {
+    check_catches("DL3064", lines(["ARG openai_api_key", "FROM debian:bullseye", "RUN foobar"]))
+    check_on_build_catches("DL3064", lines(["ARG openai_api_key", "FROM debian:bullseye", "RUN foobar"]))
+}
+
+test "DL3064: not ok: ENV with sensitive data" {
+    check_catches("DL3064", lines([
+        "FROM debian:bullseye",
+        "ENV AWS_ACCESS_KEY_ID=abcdefghijklmnopqrstuvwxyz",
+        "RUN foobar",
+    ]))
+    check_on_build_catches("DL3064", lines([
+        "FROM debian:bullseye",
+        "ENV AWS_ACCESS_KEY_ID=abcdefghijklmnopqrstuvwxyz",
+        "RUN foobar",
+    ]))
+}
+
+test "DL3064: not ok: ENV with sensitive data, different casing" {
+    check_catches("DL3064", lines([
+        "FROM debian:bullseye",
+        "ENV my_password=abcdefghijklmnopqrstuvwxyz",
+        "RUN foobar",
+    ]))
+    check_on_build_catches("DL3064", lines([
+        "FROM debian:bullseye",
+        "ENV my_password=abcdefghijklmnopqrstuvwxyz",
+        "RUN foobar",
+    ]))
+}
+
+test "DL3064: ok: ENV with names that only resemble sensitive data" {
+    check_catches_not("DL3064", lines([
+        "FROM golang:1.24",
+        "ENV GOPRIVATE=github.com/example/*",
+        "ENV TRAVIS_OS_NAME=linux TRAVIS_SUDO=false",
+        "ENV FACEBOOK_APP_ID=1234567890",
+        "RUN foobar",
+    ]))
+    check_on_build_catches_not("DL3064", lines([
+        "FROM golang:1.24",
+        "ENV GOPRIVATE=github.com/example/*",
+        "ENV TRAVIS_OS_NAME=linux TRAVIS_SUDO=false",
+        "ENV FACEBOOK_APP_ID=1234567890",
+        "RUN foobar",
+    ]))
+}
+
+test "DL3064: ok: ARG and ENV referencing a secret file" {
+    check_catches_not("DL3064", lines([
+        "FROM postgres:17",
+        "ARG POSTGRES_PASSWORD_FILE=/run/secrets/db_password",
+        "ENV AWS_WEB_IDENTITY_TOKEN_FILE=/var/run/secrets/token",
+        "RUN foobar",
+    ]))
+    check_on_build_catches_not("DL3064", lines([
+        "FROM postgres:17",
+        "ARG POSTGRES_PASSWORD_FILE=/run/secrets/db_password",
+        "ENV AWS_WEB_IDENTITY_TOKEN_FILE=/var/run/secrets/token",
+        "RUN foobar",
+    ]))
+}
+
+test "DL3064: not ok: ARG with a private key" {
+    check_catches("DL3064", lines(["ARG SSH_PRIVATE_KEY", "FROM debian:bullseye", "RUN foobar"]))
+    check_on_build_catches("DL3064", lines(["ARG SSH_PRIVATE_KEY", "FROM debian:bullseye", "RUN foobar"]))
+}
+
+test "DL3064: not ok: ENV with a sensitive name among other pairs" {
+    check_catches("DL3064", lines([
+        "FROM debian:bullseye",
+        "ENV GOPRIVATE=github.com/example/* GITHUB_TOKEN=abcdef",
+        "RUN foobar",
+    ]))
+    check_on_build_catches("DL3064", lines([
+        "FROM debian:bullseye",
+        "ENV GOPRIVATE=github.com/example/* GITHUB_TOKEN=abcdef",
+        "RUN foobar",
+    ]))
+}

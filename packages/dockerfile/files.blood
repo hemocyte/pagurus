@@ -1,0 +1,257 @@
+/// `COPY` and `ADD`.
+namespace dockerfile
+
+priv enum Flag {
+    Checksum { text: str }
+    Chown { text: str }
+    Chmod { text: str }
+    Link { on: bool }
+    KeepGitDir { on: bool }
+    Parents { on: bool }
+    Unpack { on: bool }
+    From { text: str }
+    Exclude { text: str }
+    Unknown { name: str, value: str }
+}
+
+/// Fails for a flag no instruction knows.
+pub fn unknown_flag<T>(mut p: Parser, name: str, value: str) -> Option<T> {
+    if value.is_empty() { return p.fail_with<T>(NO_VALUE_FLAG, "unexpected flag $name with no value") }
+    p.fail_with<T>(INVALID_FLAG, "invalid flag: $name")
+}
+
+pub fn duplicate_flag<T>(mut p: Parser, name: str) -> Option<T> {
+    p.fail_with<T>(DUPLICATE_FLAG, "duplicate flag: $name")
+}
+
+/// `--name=value` for any name.
+pub fn any_flag(mut p: Parser) -> Option<Pair> {
+    p.string("--")?
+    let name = word_until(mut p, "the flag value") { c => c == '=' }?
+    p.char('=')?
+    let value = optional_word_until(mut p) { c => c == ' ' }?
+    .Some(Pair { key: "--$name", value })
+}
+
+priv fn unknown(mut p: Parser) -> Option<Flag> {
+    p.label("other flag") { p =>
+        let flag = p.attempt(any_flag)?
+        .Some(Flag.Unknown { name: flag.key.clone(), value: flag.value.clone() })
+    }
+}
+
+/// `--name=word`
+priv fn text_flag(mut p: Parser, name: str, label: str, what: str) -> Option<str> {
+    p.label(label) { p =>
+        p.attempt { p =>
+            p.string("$name=")?
+            word_until(mut p, what) { c => c == ' ' }
+        }
+    }
+}
+
+/// `--name`, `--name=true` or `--name=false`
+priv fn switch_flag(mut p: Parser, name: str) -> Option<bool> {
+    p.label(name) { p =>
+        p.attempt { p =>
+            p.either({ p =>
+                p.label("explicit $name") { p =>
+                    p.attempt { p =>
+                        p.string("$name=")?
+                        p.choice(2) { p, i =>
+                            p.string(if i == 0 { "true" } else { "false" })?
+                            .Some(i == 0)
+                        }
+                    }
+                }
+            }, { p =>
+                p.label("implicit $name") { p =>
+                    p.attempt { p =>
+                        p.string(name)?
+                        .Some(true)
+                    }
+                }
+            })
+        }
+    }
+}
+
+priv fn chown_flag(mut p: Parser) -> Option<Flag> {
+    .Some(Flag.Chown(text_flag(mut p, "--chown", "--chown", "the user and group for chown")?))
+}
+
+priv fn chmod_flag(mut p: Parser) -> Option<Flag> {
+    .Some(Flag.Chmod(text_flag(mut p, "--chmod", "--chmod", "the mode for chmod")?))
+}
+
+priv fn exclude_flag(mut p: Parser) -> Option<Flag> {
+    .Some(Flag.Exclude(text_flag(mut p, "--exclude", "--exclude", "the exclude pattern")?))
+}
+
+/// Whether there can't be a flag here. While explaining, each flag says so itself.
+priv fn no_flag(p: Parser) -> bool { !p.explain && !p.starts_with('-') }
+
+priv fn copy_flag(mut p: Parser) -> Option<Flag> {
+    if no_flag(p) { return .None }
+    p.choice(7) { p, i =>
+        match i {
+            0 => p.label("only one --from") { p =>
+                p.attempt { p =>
+                    p.string("--from=")?
+                    .Some(Flag.From(word_until(mut p, "the copy source path") { c => c == '\n' }?))
+                }
+            }
+            1 => chown_flag(mut p)
+            2 => chmod_flag(mut p)
+            3 => .Some(Flag.Link(switch_flag(mut p, "--link")?))
+            4 => .Some(Flag.Parents(switch_flag(mut p, "--parents")?))
+            5 => exclude_flag(mut p)
+            _ => unknown(mut p)
+        }
+    }
+}
+
+priv fn add_flag(mut p: Parser) -> Option<Flag> {
+    if no_flag(p) { return .None }
+    p.choice(8) { p, i =>
+        match i {
+            0 => .Some(Flag.Checksum(text_flag(mut p, "--checksum", "--checksum", "the remote file checksum")?))
+            1 => chown_flag(mut p)
+            2 => chmod_flag(mut p)
+            3 => .Some(Flag.Link(switch_flag(mut p, "--link")?))
+            4 => .Some(Flag.KeepGitDir(switch_flag(mut p, "--keep-git-dir")?))
+            5 => .Some(Flag.Unpack(switch_flag(mut p, "--unpack")?))
+            6 => exclude_flag(mut p)
+            _ => unknown(mut p)
+        }
+    }
+}
+
+/// The flags of one `COPY` or `ADD`, sorted by name.
+@derive(Default)
+priv struct Flags {
+    checksum: Vec<str> = []
+    chown: Vec<str> = []
+    chmod: Vec<str> = []
+    link: Vec<bool> = []
+    keep_git_dir: Vec<bool> = []
+    parents: Vec<bool> = []
+    unpack: Vec<bool> = []
+    from: Vec<str> = []
+    exclude: Vec<str> = []
+    unknown: Vec<Pair> = []
+}
+
+priv fn sort_flags(flags: Vec<Flag>) -> Flags {
+    let out = Flags {}
+    for flag in flags {
+        match flag {
+            .Checksum(text) => out.checksum.push(text.clone())
+            .Chown(text) => out.chown.push(text.clone())
+            .Chmod(text) => out.chmod.push(text.clone())
+            .Link(on) => out.link.push(on)
+            .KeepGitDir(on) => out.keep_git_dir.push(on)
+            .Parents(on) => out.parents.push(on)
+            .Unpack(on) => out.unpack.push(on)
+            .From(text) => out.from.push(text.clone())
+            .Exclude(text) => out.exclude.push(text.clone())
+            .Unknown { name, value } => out.unknown.push(Pair { key: name.clone(), value: value.clone() })
+        }
+    }
+    out
+}
+
+pub fn copy(mut p: Parser) -> Option<Instruction> {
+    reserved(mut p, "COPY")?
+    let flags = sort_flags(p.sep_end_by(copy_flag, required_gap)?)
+    if flags.unknown.get_view(0) is .Some(flag) {
+        return unknown_flag<Instruction>(mut p, flag.key, flag.value)
+    }
+    if flags.chown.len() > 1 { return duplicate_flag<Instruction>(mut p, "--chown") }
+    if flags.chmod.len() > 1 { return duplicate_flag<Instruction>(mut p, "--chmod") }
+    if flags.link.len() > 1 { return duplicate_flag<Instruction>(mut p, "--link") }
+    if flags.parents.len() > 1 { return duplicate_flag<Instruction>(mut p, "--parents") }
+    if flags.from.len() > 1 { return duplicate_flag<Instruction>(mut p, "--from") }
+    let paths = p.either({ p => p.attempt(heredoc_paths) }, { p => file_paths(mut p, "COPY") })?
+    let target = paths.pop() ?? ""
+    .Some(Instruction.Copy(Copy {
+        sources: paths,
+        target,
+        chown: flags.chown.get_cloned(0),
+        chmod: flags.chmod.get_cloned(0),
+        link: flags.link.get_cloned(0),
+        parents: flags.parents.get_cloned(0),
+        from: flags.from.get_cloned(0),
+        excludes: flags.exclude.clone(),
+    }))
+}
+
+pub fn add(mut p: Parser) -> Option<Instruction> {
+    reserved(mut p, "ADD")?
+    let flags = sort_flags(p.sep_end_by(add_flag, required_gap)?)
+    p.label("only the --checksum, --chown, --chmod, --link, --exclude, --keep-git-dir, --unpack flags or the src and dest paths") { p =>
+        p.not_followed_by { p => p.string("--") }
+    }?
+    if flags.unknown.get_view(0) is .Some(flag) {
+        return unknown_flag<Instruction>(mut p, flag.key, flag.value)
+    }
+    if flags.checksum.len() > 1 { return duplicate_flag<Instruction>(mut p, "--checksum") }
+    if flags.chown.len() > 1 { return duplicate_flag<Instruction>(mut p, "--chown") }
+    // language-docker mixes up the names of these two, and hadolint prints them.
+    if flags.link.len() > 1 { return duplicate_flag<Instruction>(mut p, "--chmod") }
+    if flags.chmod.len() > 1 { return duplicate_flag<Instruction>(mut p, "--link") }
+    if flags.keep_git_dir.len() > 1 { return duplicate_flag<Instruction>(mut p, "--keep-git-dir") }
+    if flags.unpack.len() > 1 { return duplicate_flag<Instruction>(mut p, "--unpack") }
+    let paths = file_paths(mut p, "ADD")?
+    let target = paths.pop() ?? ""
+    .Some(Instruction.Add(Add {
+        sources: paths,
+        target,
+        checksum: flags.checksum.get_cloned(0),
+        chown: flags.chown.get_cloned(0),
+        chmod: flags.chmod.get_cloned(0),
+        link: flags.link.get_cloned(0),
+        keep_git_dir: flags.keep_git_dir.get_cloned(0),
+        unpack: flags.unpack.get_cloned(0),
+        excludes: flags.exclude.clone(),
+    }))
+}
+
+/// Heredoc markers and the target after them. Only the last heredoc's body is read.
+priv fn heredoc_paths(mut p: Parser) -> Option<Vec<str>> {
+    let paths = p.label("a list of heredoc markers") { p =>
+        p.attempt { p => p.sep_end_by1(heredoc_marker, { p =>
+            spaces(mut p)
+            .Some(())
+        }) }
+    }?
+    let target = rest_of_line(mut p, "target path")?
+    heredoc_body(mut p, paths[paths.len() - 1])?
+    paths.push(move target)
+    .Some(paths)
+}
+
+/// The sources and the target, as a list or as words. An empty list is a target of "".
+priv fn file_paths(mut p: Parser, name: str) -> Option<Vec<str>> {
+    let paths = p.choice(2) { p, i =>
+        match i {
+            0 => p.label("an array of strings [\"src_file\", \"dest_file\"]") { p =>
+                p.attempt { p => bracketed_list(mut p, double_quoted) }
+            }
+            _ => p.label("a space separated list of file paths") { p =>
+                p.attempt { p =>
+                    p.sep_end_by1({ p => word_until(mut p, "a file") { c => c == ' ' } }, { p =>
+                        p.label("at least another file path") { p => p.attempt(required_gap) }
+                    })
+                }
+            }
+        }
+    }?
+    if paths.len() == 1 {
+        return p.fail_with<Vec<str>>(
+            FILE_LIST,
+            "unexpected end of line. At least two arguments are required for $name",
+        )
+    }
+    .Some(paths)
+}

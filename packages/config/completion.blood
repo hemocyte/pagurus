@@ -1,0 +1,122 @@
+/// Completion for shells, by the protocol of Haskell's optparse-applicative, which
+/// scripts for hadolint use.
+namespace config
+
+pub enum Completion {
+    /// A script for `shell` that calls the program at `path`.
+    Script { shell: str, path: str }
+    /// Completions of the word at `index` in a command.
+    Words { index: u64, words: Vec<str>, described: bool }
+}
+
+/// The request in some arguments, if they are one.
+priv fn completion_request(args: Vec<str>) -> Option<Completion> {
+    let words: Vec<str> = []
+    let index: Option<u64> = .None
+    let described = false
+    let at: u64 = 0
+    while at < args.len() {
+        let parts = args[at].splitn("=", 2)
+        at += 1
+        if parts[0] == "--bash-completion-enriched" {
+            described = true
+            continue
+        }
+        if !parts[0].starts_with("--") { return .None }
+        let value = ""
+        if parts.len() == 2 {
+            value = parts[1].clone()
+        } else {
+            value = args.get_cloned(at)?
+            at += 1
+        }
+        match parts[0] {
+            "--bash-completion-script" => return .Some(.Script { shell: "bash", path: value })
+            "--zsh-completion-script" => return .Some(.Script { shell: "zsh", path: value })
+            "--fish-completion-script" => return .Some(.Script { shell: "fish", path: value })
+            "--bash-completion-index" => {
+                index = try std.text.parse_u64(value)
+                if index is .None { return .None }
+            }
+            "--bash-completion-word" => words.push(value)
+            _ => return .None
+        }
+    }
+    .Some(.Words { index: index?, words, described })
+}
+
+/// What completes a word: these texts, and the names of files if `files` is set.
+pub struct Completions {
+    pub words: Vec<str>
+    pub files: bool = false
+}
+
+pub fn complete(words: Vec<str>, index: u64, described: bool) -> Completions {
+    let current = if index < words.len() { words[index].clone() } else { "" }
+    // The words before it, without the name of the program.
+    let before = words.slice(std.num.min(1, words.len()), std.num.min(std.num.max(index, 1), words.len()))
+    let positional = false
+    let used: Vec<str> = []
+    let at: u64 = 0
+    while at < before.len() {
+        let word = before[at]
+        at += 1
+        if positional || !word.starts_with("-") || word == "-" { continue }
+        if word == "--" {
+            positional = true
+            continue
+        }
+        let name = word.splitn("=", 2)[0].clone()
+        match FLAGS.find_index({ f => "--${f.long}" == name || (!f.short.is_empty() && "-${f.short}" == name) }) {
+            .Some(i) => {
+                used.push(FLAGS[i].long.clone())
+                if FLAGS[i].value.is_empty() || word.contains("=") { continue }
+                if at == before.len() { return Completions { words: values_for(FLAGS[i].long, current) } }
+                at += 1
+            }
+            .None => return Completions { words: [] }
+        }
+    }
+    let out: Vec<str> = []
+    if !positional {
+        for f in FLAGS {
+            if used.contains(f.long) && !f.many { continue }
+            for name in ["-${f.short}", "--${f.long}"] {
+                if name == "-" || !name.starts_with(current) { continue }
+                out.push(if described { "$name\t${short_help(f.help)}" } else { name.clone() })
+            }
+        }
+    }
+    Completions { words: out, files: true }
+}
+
+/// The values an option can have, without `gnu`, which hadolint leaves out too.
+priv fn values_for(flag: str, start: str) -> Vec<str> {
+    let all: Vec<str> = match flag {
+        "format" => [
+            "tty", "json", "checkstyle", "codeclimate", "gitlab_codeclimate", "codacy", "sonarqube", "sarif", "junit",
+        ]
+        "failure-threshold" => ["error", "warning", "info", "style", "ignore", "none"]
+        _ => []
+    }
+    [v.clone() for v in all if v.starts_with(start)]
+}
+
+priv fn short_help(text: str) -> str {
+    let lines = wrapped(text, 40)
+    if lines.len() == 1 { lines[0].clone() } else { "${lines[0]}..." }
+}
+
+pub fn completion_script(shell: str, path: str) -> str {
+    match shell {
+        "bash" => BASH_SCRIPT.replace("@PROGRAM@", path)
+        "zsh" => ZSH_SCRIPT.replace("@PROGRAM@", path)
+        _ => FISH_SCRIPT.replace("@PROGRAM@", path)
+    }
+}
+
+priv const BASH_SCRIPT: str = "_hemolint()\n{\n    local CMDLINE\n    local IFS=$$'\\n'\n    CMDLINE=(--bash-completion-index $$COMP_CWORD)\n\n    for arg in $${COMP_WORDS[@]}; do\n        CMDLINE=($${CMDLINE[@]} --bash-completion-word $$arg)\n    done\n\n    COMPREPLY=( $$(@PROGRAM@ \"$${CMDLINE[@]}\") )\n}\n\ncomplete -o filenames -F _hemolint hemolint\n"
+
+priv const ZSH_SCRIPT: str = "#compdef hemolint\n\nlocal request\nlocal completions\nlocal word\nlocal index=$$((CURRENT - 1))\n\nrequest=(--bash-completion-enriched --bash-completion-index $$index)\nfor arg in $${words[@]}; do\n  request=($${request[@]} --bash-completion-word $$arg)\ndone\n\nIFS=$$'\\n' completions=($$( @PROGRAM@ \"$${request[@]}\" ))\n\nfor word in $$completions; do\n  local -a parts\n\n  # Split the line at a tab if there is one.\n  IFS=$$'\\t' parts=($$( echo $$word ))\n\n  if [[ -n $$parts[2] ]]; then\n     if [[ $$word[1] == \"-\" ]]; then\n       local desc=(\"$$parts[1] ($$parts[2])\")\n       compadd -d desc -- $$parts[1]\n     else\n       local desc=($$(print -f  \"%-019s -- %s\" $$parts[1] $$parts[2]))\n       compadd -l -d desc -- $$parts[1]\n     fi\n  else\n    compadd -f -- $$word\n  fi\ndone\n"
+
+priv const FISH_SCRIPT: str = " function _hemolint\n    set -l cl (commandline --tokenize --current-process)\n    # Hack around fish issue #3934\n    set -l cn (commandline --tokenize --cut-at-cursor --current-process)\n    set -l cn (count $$cn)\n    set -l tmpline --bash-completion-enriched --bash-completion-index $$cn\n    for arg in $$cl\n      set tmpline $$tmpline --bash-completion-word $$arg\n    end\n    for opt in (@PROGRAM@ $$tmpline)\n      if test -d $$opt\n        echo -E \"$$opt/\"\n      else\n        echo -E \"$$opt\"\n      end\n    end\nend\n\ncomplete --no-files --command hemolint --arguments '(_hemolint)'\n"

@@ -1,0 +1,19 @@
+/// A JSON list of findings.
+namespace report
+
+pub fn json(files: Vec<Checked>) -> str {
+    let items: Vec<str> = []
+    for c in files {
+        if c.error is .Some(e) {
+            items.push(json_item("DL1000", c.source, "error", e.line, e.column, error_text(e)))
+        }
+        for f in c.findings {
+            items.push(json_item(f.code, c.file, severity_text(f.severity), f.line, 1, f.message))
+        }
+    }
+    "[${std.text.join(items, ",")}]"
+}
+
+priv fn json_item(code: str, file: str, level: str, line: u64, column: u64, message: str) -> str {
+    "{\"code\":${quoted(code)},\"column\":$column,\"file\":${quoted(file)},\"level\":\"$level\",\"line\":$line,\"message\":${quoted(message)}}"
+}

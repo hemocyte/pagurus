@@ -1,0 +1,33 @@
+/// DL3041: `dnf install` without versions.
+namespace rules
+
+pub fn dl3041(d: Dockerfile) -> Vec<Finding> { d.both_with(["dnf", "microdnf"], unpinned_dnf) }
+
+priv fn unpinned_dnf(steps: Vec<Step>) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3041",
+        severity: .Warning,
+        message: "Specify version with `dnf install -y <package>-<version>`.",
+    }
+    let variables = Variables {}
+    let out: Vec<Finding> = []
+    for s in steps {
+        variables.follow(s.instruction)
+        let bad = s.instruction is .Run(_) && s.script.any { c =>
+            c.runs(["dnf", "microdnf"], ["install"])
+                && (c.has_arg("module") || !c.has_arg("group"))
+                && unpinned_rpm(c, dnf_args(c), variables, "*")
+        }
+        if bad { out.push(problem.at(s.line)) }
+    }
+    out
+}
+
+/// The arguments that aren't flags or the values of flags.
+priv fn dnf_args(c: Command) -> Vec<str> {
+    c.without_values([
+        "c", "config", "comment", "d", "debuglevel", "destdir", "disableplugin", "disablerepo", "downloaddir", "e",
+        "enableplugin", "enablerepo", "errorlevel", "exclude", "forcearch", "installroot", "R", "randomwait", "releasever",
+        "repo", "repofrompath", "repoid", "setopt", "x",
+    ]).plain_args()
+}

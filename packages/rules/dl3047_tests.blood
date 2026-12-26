@@ -1,0 +1,58 @@
+// Converted by scripts/port-tests from DL3047Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3047: warns when using wget without --progress option" {
+    check_catches("DL3047", lines(["FROM node as foo", "RUN wget my.xyz"]))
+    check_on_build_catches("DL3047", lines(["FROM node as foo", "RUN wget my.xyz"]))
+}
+
+test "DL3047: does not warn when running with --progress option" {
+    check_catches_not("DL3047", lines(["FROM node as foo", "RUN wget --progress=dot:giga my.xyz"]))
+    check_on_build_catches_not("DL3047", lines(["FROM node as foo", "RUN wget --progress=dot:giga my.xyz"]))
+}
+
+test "DL3047: does not warn when running with -q (quiet short option) and without --progress option" {
+    check_catches_not("DL3047", lines(["FROM node as foo", "RUN wget -q my.xyz"]))
+    check_on_build_catches_not("DL3047", lines(["FROM node as foo", "RUN wget -q my.xyz"]))
+}
+
+test "DL3047: does not warn when running with --quiet (quiet long option) and without --progress option" {
+    check_catches_not("DL3047", lines(["FROM node as foo", "RUN wget --quiet my.xyz"]))
+    check_on_build_catches_not("DL3047", lines(["FROM node as foo", "RUN wget --quiet my.xyz"]))
+}
+
+test "DL3047: does not warn when running with -nv (no-verbose short option) and without --progress option" {
+    check_catches_not("DL3047", lines(["FROM node as foo", "RUN wget -nv my.xyz"]))
+    check_on_build_catches_not("DL3047", lines(["FROM node as foo", "RUN wget -nv my.xyz"]))
+}
+
+test "DL3047: does not warn when running with --no-verbose (no-verbose long option) and without --progress option" {
+    check_catches_not("DL3047", lines(["FROM node as foo", "RUN wget --no-verbose my.xyz"]))
+    check_on_build_catches_not("DL3047", lines(["FROM node as foo", "RUN wget --no-verbose my.xyz"]))
+}
+
+test "DL3047: does not warn when running with --output-file (output-file long option) and without --progress option" {
+    check_catches_not("DL3047", lines(["FROM node as foo", "RUN wget --output-file=/tmp/wget.log my.xyz"]))
+    check_on_build_catches_not("DL3047", lines([
+        "FROM node as foo",
+        "RUN wget --output-file=/tmp/wget.log my.xyz",
+    ]))
+}
+
+test "DL3047: does not warn when running with -o (output-file long option) and without --progress option" {
+    check_catches_not("DL3047", lines(["FROM node as foo", "RUN wget -o /tmp/wget.log my.xyz"]))
+    check_on_build_catches_not("DL3047", lines(["FROM node as foo", "RUN wget -o /tmp/wget.log my.xyz"]))
+}
+
+test "DL3047: does not warn when running with --append-output (append-output long option) and without --progress option" {
+    check_catches_not("DL3047", lines(["FROM node as foo", "RUN wget --append-output=/tmp/wget.log my.xyz"]))
+    check_on_build_catches_not("DL3047", lines([
+        "FROM node as foo",
+        "RUN wget --append-output=/tmp/wget.log my.xyz",
+    ]))
+}
+
+test "DL3047: does not warn when running with -a (append-output long option) and without --progress option" {
+    check_catches_not("DL3047", lines(["FROM node as foo", "RUN wget -a /tmp/wget.log my.xyz"]))
+    check_on_build_catches_not("DL3047", lines(["FROM node as foo", "RUN wget -a /tmp/wget.log my.xyz"]))
+}

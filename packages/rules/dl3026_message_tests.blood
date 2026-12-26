@@ -1,0 +1,18 @@
+// Two tests of DL3026Spec.hs of hadolint, converted by hand.
+namespace rules
+
+priv fn dl3026_messages(allowed: Vec<str>) -> Vec<str> needs { std.test.Asserts } {
+    let settings = Settings { allowed_registries: allowed.clone() }
+    [f.message.clone() for f in found(settings, "FROM random.com/debian", false) if f.code == "DL3026"]
+}
+
+test "DL3026: names the allowed registry in the error message" {
+    assert dl3026_messages(["magic-repo.domain.com"])
+        == ["Use only an allowed registry (magic-repo.domain.com) in the FROM image"]
+}
+
+test "DL3026: names multiple allowed registries in the error message" {
+    // The configuration keeps registries sorted.
+    assert dl3026_messages(["docker.io", "trusted.com"])
+        == ["Use only an allowed registry (docker.io, trusted.com) in the FROM image"]
+}

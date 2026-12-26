@@ -1,0 +1,62 @@
+/// DL3026: images from a registry that isn't allowed.
+namespace rules
+
+pub fn dl3026(d: Dockerfile, allowed: Vec<str>) -> Vec<Finding> {
+    if allowed.is_empty() { return [] }
+    let problem = Problem {
+        code: "DL3026",
+        severity: .Error,
+        message: "Use only an allowed registry (${std.text.join(allowed, ", ")}) in the FROM image",
+    }
+    let aliases: Vec<str> = []
+    let out: Vec<Finding> = []
+    for s in d.steps {
+        let fine = match s.instruction {
+            .From(base) => {
+                let fine = is_trusted(base.image, aliases, allowed)
+                if base.alias is .Some(alias) { aliases.push(alias.clone()) }
+                fine
+            }
+            .Copy(copy) => copy.from is .None || is_trusted(image_of(copy.from ?? ""), aliases, allowed)
+            .Run(run) => run.flags.mounts.all { m =>
+                !(m.kind is .Cache || m.kind is .Bind) || is_trusted(image_of(m.from ?? "scratch"), aliases, allowed)
+            }
+            _ => true
+        }
+        if !fine { out.push(problem.at(s.line)) }
+    }
+    out
+}
+
+/// An image as `--from` names it. The part before the first slash is a registry if
+/// it has a dot in it.
+priv fn image_of(name: str) -> dockerfile.Image {
+    let parts = name.splitn("/", 2)
+    if parts.len() == 2 && parts[0].contains(".") {
+        let path = if parts[1].ends_with("/") { parts[1][..parts[1].len() - 1].clone() } else { parts[1].clone() }
+        return dockerfile.Image { registry: .Some(parts[0].clone()), name: path }
+    }
+    dockerfile.Image { name: name.clone() }
+}
+
+/// Whether an image names an earlier stage or is from an allowed registry.
+priv fn is_trusted(image: dockerfile.Image, aliases: Vec<str>, allowed: Vec<str>) -> bool {
+    if aliases.contains(image.name) { return true }
+    if image.registry is .Some(registry) { return allows(allowed, registry) }
+    image.name == "scratch" || allows(allowed, "docker.io") || allows(allowed, "hub.docker.com")
+}
+
+/// Whether a registry is in `allowed`, where `*` may start or end a name.
+priv fn allows(allowed: Vec<str>, registry: str) -> bool {
+    allowed.any { a =>
+        if a == "*" {
+            true
+        } else if a.starts_with("*") {
+            registry.ends_with(a[1..])
+        } else if a.ends_with("*") {
+            registry.starts_with(a[..a.len() - 1])
+        } else {
+            registry == a
+        }
+    }
+}

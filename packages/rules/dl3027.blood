@@ -1,0 +1,11 @@
+/// DL3027: `apt` in a script.
+namespace rules
+
+pub fn dl3027(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3027",
+        severity: .Warning,
+        message: "Do not use apt as it is meant to be an end-user tool, use apt-get or apt-cache instead",
+    }
+    d.both_with(["apt"]) { steps => problem.where_run(steps) { script => script.uses("apt") } }
+}

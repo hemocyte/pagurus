@@ -1,0 +1,50 @@
+// Converted by scripts/port-tests from DL3032Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3032: not ok with no clean all" {
+    check_catches("DL3032", "RUN yum install -y mariadb-10.4")
+    check_on_build_catches("DL3032", "RUN yum install -y mariadb-10.4")
+}
+
+test "DL3032: ok with yum clean all " {
+    check_catches_not("DL3032", "RUN yum install -y mariadb-10.4 && yum clean all")
+    check_catches_not("DL3032", "RUN bash -c `# not even a yum command`")
+    check_on_build_catches_not("DL3032", "RUN yum install -y mariadb-10.4 && yum clean all")
+    check_on_build_catches_not("DL3032", "RUN bash -c `# not even a yum command`")
+}
+
+test "DL3032: ok with rm -rf /var/cache/yum/*" {
+    check_catches_not("DL3032", "RUN yum install -y mariadb-10.4 && rm -rf /var/cache/yum/*")
+    check_on_build_catches_not("DL3032", "RUN yum install -y mariadb-10.4 && rm -rf /var/cache/yum/*")
+}
+
+test "DL3032: not ok with clean before install" {
+    check_catches_not("DL3032", "RUN yum install -y mariadb-10.4 && yum clean all")
+    check_catches("DL3032", "RUN yum clean all && yum install -y")
+}
+
+test "DL3032: strict all-args matching for yum cleanup" {
+    check_catches("DL3032", "RUN yum install -y bash && yum clean")
+    check_catches("DL3032", "RUN yum install -y bash && yum clean cache")
+    check_catches_not("DL3032", "RUN yum install -y bash && yum clean all")
+    check_catches("DL3032", "RUN yum install -y bash && rm -rf /var/lib/apt/lists/*")
+    check_catches_not("DL3032", "RUN yum install -y bash && rm -rf /var/cache/yum/*")
+    check_catches("DL3032", "RUN yum install -y bash && rm -rf /var/cache/libdnf5")
+    check_catches_not("DL3032", "RUN rm -rf /foo/bar && yum install -y bash && rm -rf /var/cache/yum/*")
+    check_on_build_catches("DL3032", "RUN yum install -y bash && yum clean")
+    check_on_build_catches("DL3032", "RUN yum install -y bash && yum clean cache")
+    check_on_build_catches_not("DL3032", "RUN yum install -y bash && yum clean all")
+    check_on_build_catches("DL3032", "RUN yum install -y bash && rm -rf /var/lib/apt/lists/*")
+    check_on_build_catches_not("DL3032", "RUN yum install -y bash && rm -rf /var/cache/yum/*")
+    check_on_build_catches("DL3032", "RUN yum install -y bash && rm -rf /var/cache/libdnf5")
+    check_on_build_catches_not("DL3032", "RUN rm -rf /foo/bar && yum install -y bash && rm -rf /var/cache/yum/*")
+}
+
+test "DL3032: ok with any form of recursive removal of the yum cache" {
+    check_catches_not("DL3032", "RUN yum install -y bash && rm -fr /var/cache/yum/*")
+    check_catches_not("DL3032", "RUN yum install -y bash && rm -r -f /var/cache/yum")
+    check_catches_not("DL3032", "RUN yum install -y bash && rm --recursive /var/cache/yum/")
+    check_catches("DL3032", "RUN yum install -y bash && rm /var/cache/yum/*")
+    check_on_build_catches_not("DL3032", "RUN yum install -y bash && rm -fr /var/cache/yum/*")
+    check_on_build_catches("DL3032", "RUN yum install -y bash && rm /var/cache/yum/*")
+}

@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Checks what a comparison with hadolint can't show: that Hemolint is one program that needs nothing
+else, and that it works from any directory."""
+import os, pathlib, re, subprocess, sys, tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+HEMOLINT = ROOT / "build/hemolint"
+DOCKERFILE = "FROM debian:12\nRUN echo $FOO\n"
+failed = []
+
+
+def run(*args, cwd, stdin="", **env):
+    """Runs it with nothing in `PATH`, so it couldn't find another program."""
+    done = subprocess.run([HEMOLINT, *args], cwd=cwd, env={"PATH": "", "HOME": str(cwd), "NO_COLOR": "1", **env}, input=stdin,
+                          capture_output=True, text=True, timeout=60)
+    return done.returncode, done.stdout, done.stderr
+
+
+def expect(name, got, want):
+    if not want(got):
+        failed.append(name)
+        print(f"failed: {name}: {got}")
+
+
+# Blood refuses to build a package that starts programs without this right, or that gives itself
+# another one. A package without a list may do everything.
+for package in sorted(ROOT.glob("packages/*/package.blood")):
+    own = re.search(r"(?m)^    caps: \[(.*)\]$", package.read_text())
+    expect(f"the rights of {package.parent.name}", own and own[1], lambda x: x is not None and ".Process" not in x)
+
+with tempfile.TemporaryDirectory(prefix="hemolint-") as name:
+    here = pathlib.Path(name).resolve()
+    (here / "deep/er").mkdir(parents=True)
+    file = here / "Dockerfile"
+    file.write_text(DOCKERFILE)
+    finding = lambda path: f"{path}:2 SC2086 info: Double quote to prevent globbing and word splitting.\n"
+
+    expect("a relative path", run("Dockerfile", cwd=here), lambda r: r == (1, finding("Dockerfile"), ""))
+    expect("another directory", run("../../Dockerfile", cwd=here / "deep/er"), lambda r: r == (1, finding("../../Dockerfile"), ""))
+    expect("an absolute path", run(str(file), cwd="/"), lambda r: r == (1, finding(file), ""))
+    expect("standard input", run("-", cwd=here, stdin=DOCKERFILE), lambda r: r == (1, finding("-"), ""))
+
+    # The settings of ShellCheck itself don't count, as in hadolint.
+    (here / ".shellcheckrc").write_text("disable=SC2086\n")
+    expect("the user's .shellcheckrc", run("Dockerfile", cwd=here), lambda r: r[1] == finding("Dockerfile"))
+    expect("the user's SHELLCHECK_OPTS", run("Dockerfile", cwd=here, SHELLCHECK_OPTS="-e SC2086"), lambda r: r[1] == finding("Dockerfile"))
+
+    # Enough scripts for several threads, in order.
+    file.write_text("FROM debian:12\n" + "".join(f"RUN echo $A{i}\nUSER 1{i}\n" for i in range(300)))
+    lines = lambda text: [int(x.split()[0].split(":")[1]) for x in text.splitlines() if "SC2086" in x]
+    expect("many scripts", run("Dockerfile", cwd=here), lambda r: lines(r[1]) == list(range(2, 602, 2)))
+
+print(f"{len(failed)} checks of the program failed" if failed else "the program works by itself")
+sys.exit(1 if failed else 0)

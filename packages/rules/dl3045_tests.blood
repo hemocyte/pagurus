@@ -1,0 +1,191 @@
+// Converted by scripts/port-tests from DL3045Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3045: ok: `COPY` with absolute destination and no `WORKDIR` set" {
+    check_catches_not("DL3045", "COPY bla.sh /usr/local/bin/blubb.sh")
+    check_on_build_catches_not("DL3045", "COPY bla.sh /usr/local/bin/blubb.sh")
+}
+
+test "DL3045: ok: `COPY` with absolute destination and no `WORKDIR` set with quotes" {
+    check_catches_not("DL3045", "COPY bla.sh \"/usr/local/bin/blubb.s\"")
+    check_on_build_catches_not("DL3045", "COPY bla.sh \"/usr/local/bin/blubb.sh\"")
+}
+
+test "DL3045: ok: `COPY` with absolute destination and no `WORKDIR` set - windows" {
+    check_catches_not("DL3045", "COPY bla.sh c:\\system32\\blubb.sh")
+    check_on_build_catches_not("DL3045", "COPY bla.sh d:\\mypath\\blubb.sh")
+}
+
+test "DL3045: ok: `COPY` with absolute destination and no `WORKDIR` set - windows with quotes" {
+    check_catches_not("DL3045", "COPY bla.sh \"c:\\system32\\blubb.sh\"")
+    check_on_build_catches_not("DL3045", "COPY bla.sh \"d:\\mypath\\blubb.sh\"")
+}
+
+test "DL3045: ok: `COPY` with absolute destination and no `WORKDIR` set - windows with alternative paths" {
+    check_catches_not("DL3045", "COPY bla.sh c:/system32/blubb.sh")
+    check_on_build_catches_not("DL3045", "COPY bla.sh d:/mypath/blubb.sh")
+}
+
+test "DL3045: ok: `COPY` with relative destination and `WORKDIR` set" {
+    check_catches_not("DL3045", "FROM scratch\nWORKDIR /usr\nCOPY bla.sh blubb.sh")
+    check_on_build_catches_not("FROM scratch\nDL3045", "WORKDIR /usr\nCOPY bla.sh blubb.sh")
+}
+
+test "DL3045: ok: `COPY` with relative destination and `WORKDIR` set - windows" {
+    check_catches_not("DL3045", "FROM scratch\nWORKDIR c:\\system32\nCOPY bla.sh blubb.sh")
+    check_on_build_catches_not("DL3045", "FROM scratch\nWORKDIR c:\\system32\nCOPY bla.sh blubb.sh")
+}
+
+test "DL3045: ok: `COPY` with destination being an environment variable 1" {
+    check_catches_not("DL3045", "COPY src.sh $${SRC_BASE_ENV}")
+    check_on_build_catches_not("DL3045", "COPY src.sh $${SRC_BASE_ENV}")
+}
+
+test "DL3045: ok: `COPY` with destination being an environment variable 2" {
+    check_catches_not("DL3045", "COPY src.sh $$SRC_BASE_ENV")
+    check_on_build_catches_not("DL3045", "COPY src.sh $$SRC_BASE_ENV")
+}
+
+test "DL3045: ok: `COPY` with destination being an environment variable 3" {
+    check_catches_not("DL3045", "COPY src.sh \"$${SRC_BASE_ENV}\"")
+    check_on_build_catches_not("DL3045", "COPY src.sh \"$${SRC_BASE_ENV}\"")
+}
+
+test "DL3045: ok: `COPY` with destination being an environment variable 4" {
+    check_catches_not("DL3045", "COPY src.sh \"$$SRC_BASE_ENV\"")
+    check_on_build_catches_not("DL3045", "COPY src.sh \"$$SRC_BASE_ENV\"")
+}
+
+test "DL3045: not ok: `COPY` with relative destination and no `WORKDIR` set" {
+    check_catches("DL3045", "COPY bla.sh blubb.sh")
+    check_on_build_catches("DL3045", "COPY bla.sh blubb.sh")
+}
+
+test "DL3045: not ok: `COPY` with relative destination and no `WORKDIR` set with quotes" {
+    check_catches("DL3045", "COPY bla.sh \"blubb.sh\"")
+    check_on_build_catches("DL3045", "COPY bla.sh \"blubb.sh\"")
+}
+
+test "DL3045: not ok: `COPY` to relative destination if `WORKDIR` is set in a previous stage but not inherited" {
+    check_catches("DL3045", lines([
+        "FROM debian:buster as stage1",
+        "WORKDIR /usr",
+        "FROM debian:buster",
+        "COPY foo bar",
+    ]))
+    check_on_build_catches("DL3045", lines([
+        "FROM debian:buster as stage1",
+        "WORKDIR /usr",
+        "FROM debian:buster",
+        "COPY foo bar",
+    ]))
+}
+
+test "DL3045: not ok: `COPY` to relative destination if `WORKDIR` is set in a previous stage but not inherited - windows" {
+    check_catches("DL3045", lines([
+        "FROM microsoft/windowsservercore as stage1",
+        "WORKDIR c:\\system32",
+        "FROM microsoft/windowsservercore",
+        "COPY foo bar",
+    ]))
+    check_on_build_catches("DL3045", lines([
+        "FROM microsoft/windowsservercore as stage1",
+        "WORKDIR c:\\system32",
+        "FROM microsoft/windowsservercore",
+        "COPY foo bar",
+    ]))
+}
+
+test "DL3045: ok: `COPY` to relative destination if `WORKDIR` has been set in base image" {
+    check_catches_not("DL3045", lines([
+        "FROM debian:buster as base",
+        "WORKDIR /usr",
+        "FROM debian:buster as stage-inbetween",
+        "RUN foo",
+        "FROM base",
+        "COPY foo bar",
+    ]))
+    check_on_build_catches_not("DL3045", lines([
+        "FROM debian:buster as base",
+        "WORKDIR /usr",
+        "FROM debian:buster as stage-inbetween",
+        "RUN foo",
+        "FROM base",
+        "COPY foo bar",
+    ]))
+}
+
+test "DL3045: ok: `COPY` to relative destination if `WORKDIR` has been set in base image - windows" {
+    check_catches_not("DL3045", lines([
+        "FROM microsoft/windowsservercore as base",
+        "WORKDIR c:\\system32",
+        "FROM microsoft/windowsservercore as stage-inbetween",
+        "RUN foo",
+        "FROM base",
+        "COPY foo bar",
+    ]))
+    check_on_build_catches_not("DL3045", lines([
+        "FROM microsoft/windowsservercore as base",
+        "WORKDIR c:\\system32",
+        "FROM microsoft/windowsservercore as stage-inbetween",
+        "RUN foo",
+        "FROM base",
+        "COPY foo bar",
+    ]))
+}
+
+test "DL3045: ok: `COPY` to relative destination if `WORKDIR` has been set in previous stage, deep case" {
+    check_catches_not("DL3045", lines([
+        "FROM debian:buster as base1",
+        "WORKDIR /usr",
+        "FROM base1 as base2",
+        "RUN foo",
+        "FROM base2",
+        "COPY foo bar",
+    ]))
+    check_on_build_catches_not("DL3045", lines([
+        "FROM debian:buster as base1",
+        "WORKDIR /usr",
+        "FROM base1 as base2",
+        "RUN foo",
+        "FROM base2",
+        "COPY foo bar",
+    ]))
+}
+
+test "DL3045: ok: `COPY` to relative destination if `WORKDIR` has been set in previous stage, deep case - windows" {
+    check_catches_not("DL3045", lines([
+        "FROM microsoft/windowsservercore as base1",
+        "WORKDIR c:\\system32",
+        "FROM base1 as base2",
+        "RUN foo",
+        "FROM base2",
+        "COPY foo bar",
+    ]))
+    check_on_build_catches_not("DL3045", lines([
+        "FROM microsoft/windowsservercore as base1",
+        "WORKDIR c:\\system32",
+        "FROM base1 as base2",
+        "RUN foo",
+        "FROM base2",
+        "COPY foo bar",
+    ]))
+}
+
+test "DL3045: ok: `COPY` to relative destination if `WORKDIR` has been set, both within an `ONBUILD` context" {
+    check_catches_not("DL3045", lines([
+        "FROM debian:buster",
+        "ONBUILD WORKDIR /usr/local/lib",
+        "ONBUILD COPY foo bar",
+    ]))
+    check_on_build_catches_not("DL3045", lines([
+        "FROM debian:buster",
+        "ONBUILD WORKDIR /usr/local/lib",
+        "ONBUILD COPY foo bar",
+    ]))
+}
+
+test "DL3045: regression: don't crash with single character paths" {
+    check_catches("DL3045", "COPY a b")
+    check_on_build_catches("DL3045", "COPY a b")
+}

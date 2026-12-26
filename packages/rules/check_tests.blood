@@ -1,0 +1,95 @@
+// What the tests of the rules are written with.
+namespace rules
+
+priv fn lines(items: Vec<str>) -> str {
+    let out = ""
+    for item in items { out.push("$item
+") }
+    out
+}
+
+/// The tree of a Dockerfile, with its `RUN` instructions in `ONBUILD` if `on_build` is
+/// set.
+priv fn tree_of(text: str, on_build: bool) -> Vec<dockerfile.Positioned> needs { std.test.Asserts } {
+    let steps: Vec<dockerfile.Positioned> = []
+    match dockerfile.parse(dockerfile.decode(std.bytes.of_str("$text\n")), "<string>") {
+        .Ok(tree) => {
+            for p in tree {
+                let wrapped = on_build && p.instruction is .Run(_)
+                let instruction = if wrapped {
+                    dockerfile.Instruction.OnBuild(p.instruction.clone())
+                } else {
+                    p.instruction.clone()
+                }
+                steps.push(dockerfile.Positioned { line: p.line, instruction })
+            }
+        }
+        .Err(error) => { std.test.assert_msg(false, "${error.message} in:\n$text") }
+    }
+    steps
+}
+
+/// What the rules find, without the `SC` ones.
+priv fn found(settings: Settings, text: str, on_build: bool) -> Vec<Finding> needs { std.test.Asserts } {
+    finish(prepare(tree_of(text, on_build)), [], settings).findings
+}
+
+/// What the rules find, with the `SC` ones.
+priv fn found_with_shell(text: str, on_build: bool) -> Vec<Finding> needs { std.test.Asserts } {
+    let file = prepare(tree_of(text, on_build))
+    finish(file, [s.check() for s in file.scripts], Settings {}).findings
+}
+
+priv fn check_count(settings: Settings, expected: u64, code: str, text: str) needs { std.test.Asserts } {
+    let findings = [f.clone() for f in found(settings, text, false) if f.code == code]
+    std.test.assert_msg(findings.len() == expected, "$code in:\n$text")
+}
+
+priv fn check_catches_with(settings: Settings, code: str, text: str) needs { std.test.Asserts } {
+    let findings = [f.clone() for f in found(settings, text, false) if f.code == code]
+    std.test.assert_msg(findings.len() > 0, "no $code in:\n$text")
+    assert findings.all({ f => f.line > 0 })
+}
+
+priv fn check_catches_not_with(settings: Settings, code: str, text: str) needs { std.test.Asserts } { check_count(settings, 0, code, text) }
+
+priv fn check_on_build_catches_with(settings: Settings, code: str, text: str) needs { std.test.Asserts } {
+    let findings = [f.clone() for f in found(settings, text, true) if f.code == code]
+    std.test.assert_msg(findings.len() == 1, "$code with ONBUILD in:\n$text")
+}
+
+priv fn check_on_build_catches_not_with(settings: Settings, code: str, text: str) needs { std.test.Asserts } {
+    let findings = [f.clone() for f in found(settings, text, true) if f.code == code]
+    std.test.assert_msg(findings.is_empty(), "$code with ONBUILD in:\n$text")
+}
+
+priv fn check_catches(code: str, text: str) needs { std.test.Asserts } { check_catches_with(Settings {}, code, text) }
+
+priv fn check_catches_not(code: str, text: str) needs { std.test.Asserts } { check_catches_not_with(Settings {}, code, text) }
+
+priv fn check_on_build_catches(code: str, text: str) needs { std.test.Asserts } { check_on_build_catches_with(Settings {}, code, text) }
+
+priv fn check_on_build_catches_not(code: str, text: str) needs { std.test.Asserts } { check_on_build_catches_not_with(Settings {}, code, text) }
+
+/// The number of `SC` findings.
+priv fn shell_findings(text: str, on_build: bool) -> u64 needs { std.test.Asserts } {
+    [f.clone() for f in found_with_shell(text, on_build) if f.code.starts_with("SC")].len()
+}
+
+priv fn check_shellcheck_fails(text: str) needs { std.test.Asserts } { std.test.assert_msg(shell_findings(text, false) > 0, text) }
+
+priv fn check_shellcheck_passes(text: str) needs { std.test.Asserts } { std.test.assert_msg(shell_findings(text, false) == 0, text) }
+
+priv fn check_on_build_shellcheck_fails(text: str) needs { std.test.Asserts } { std.test.assert_msg(shell_findings(text, true) > 0, text) }
+
+priv fn check_on_build_shellcheck_passes(text: str) needs { std.test.Asserts } { std.test.assert_msg(shell_findings(text, true) == 0, text) }
+
+/// Nothing at all is found, apart from `allowed` rules.
+priv fn check_clean(allowed: Vec<str>, text: str) needs { std.test.Asserts } {
+    let findings = [f.clone() for f in found_with_shell(text, false) if !allowed.contains(f.code)]
+    std.test.assert_msg(findings == [], text)
+}
+
+priv fn check_none(text: str) needs { std.test.Asserts } { check_clean([], text) }
+
+priv fn check_some(text: str) needs { std.test.Asserts } { std.test.assert_msg(!found_with_shell(text, false).is_empty(), text) }

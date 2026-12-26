@@ -1,0 +1,17 @@
+/// DL3008: `apt-get install` without versions.
+namespace rules
+
+pub fn dl3008(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3008",
+        severity: .Warning,
+        message: "Pin versions in apt get install. Instead of `apt-get install <package>` use `apt-get install <package>=<version>`",
+    }
+    d.both_with(["apt-get"]) { steps =>
+        problem.where_command(steps) { c =>
+            c.runs(["apt-get"], ["install"]) && c.without_values(["t", "target-release"]).plain_args().any { p =>
+                p != "install" && !p.contains("=") && !p.contains("/") && !p.ends_with(".deb")
+            }
+        }
+    }
+}

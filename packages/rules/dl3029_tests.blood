@@ -1,0 +1,34 @@
+// Converted by scripts/port-tests from DL3029Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3029: explicit platform flag" {
+    check_catches("DL3029", "FROM --platform=linux debian:jessie")
+}
+
+test "DL3029: no platform flag" {
+    check_catches_not("DL3029", "FROM debian:jessie")
+}
+
+test "DL3029: allows platform $$BUILDPLATFORM flag" {
+    check_catches_not("DL3029", "FROM --platform=$$BUILDPLATFORM debian:jessie")
+}
+
+test "DL3029: allows platform \"$$BUILDPLATFORM\" flag" {
+    check_catches_not("DL3029", "FROM --platform=\"$$BUILDPLATFORM\" debian:jessie")
+}
+
+test "DL3029: allows platform $${BUILDPLATFORM} flag" {
+    check_catches_not("DL3029", "FROM --platform=$${BUILDPLATFORM} debian:jessie")
+}
+
+test "DL3029: allows platform $${BUILDPLATFORM:-} flag" {
+    check_catches_not("DL3029", "FROM --platform=$${BUILDPLATFORM:-} debian:jessie")
+}
+
+test "DL3029: allows platform \"$${BUILDPLATFORM:-}\" flag" {
+    check_catches_not("DL3029", "FROM --platform=\"$${BUILDPLATFORM:-}\" debian:jessie")
+}
+
+test "DL3029: allows platform $$TARGETPLATFORM flag" {
+    check_catches_not("DL3029", "FROM --platform=$$TARGETPLATFORM debian:jessie")
+}

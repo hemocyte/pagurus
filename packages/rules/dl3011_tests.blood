@@ -1,0 +1,26 @@
+// Converted by scripts/port-tests from DL3011Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3011: DL3011 - single port invalid port" {
+    check_catches("DL3011", "EXPOSE 80000")
+}
+
+test "DL3011: DL3011 - single port valid port" {
+    check_catches_not("DL3011", "EXPOSE 60000")
+}
+
+test "DL3011: DL3011 - single port valid port variable" {
+    check_catches_not("DL3011", "EXPOSE $${FOOBAR}")
+}
+
+test "DL3011: DL3011 - port range invalid port in range" {
+    check_catches("DL3011", "EXPOSE 40000-80000/tcp")
+}
+
+test "DL3011: DL3011 - port range valid port range" {
+    check_catches_not("DL3011", "EXPOSE 40000-60000/tcp")
+}
+
+test "DL3011: DL3011 - port range valid port range variable" {
+    check_catches_not("DL3011", "EXPOSE 40000-$${FOOBAR}")
+}

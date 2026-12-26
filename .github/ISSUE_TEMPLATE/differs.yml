@@ -1,0 +1,52 @@
+name: Differs from hadolint
+description: Hemolint and hadolint 2.17.0 don't give the same output or exit status
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Some differences are [on purpose](https://github.com/mschieller/hemolint#differences-from-hadolint).
+        Compare with hadolint 2.17.0, since other versions differ from it too. If you aren't sure whether an
+        `SC` finding belongs here or in [Limulus](https://github.com/mschieller/limulus), report it here.
+  - type: textarea
+    id: dockerfile
+    attributes:
+      label: Dockerfile
+      description: As short as possible. Leave out anything private.
+      render: dockerfile
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      description: The options matter, and so do a config file and HADOLINT_ variables.
+      placeholder: hemolint --ignore DL3008 Dockerfile
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Config file and variables, if you use any
+      render: yaml
+  - type: textarea
+    id: hemolint
+    attributes:
+      label: Output of Hemolint
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: hadolint
+    attributes:
+      label: Output of hadolint
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: What `hemolint --version` and `hadolint --version` print, and your system.
+      render: text
+    validations:
+      required: true

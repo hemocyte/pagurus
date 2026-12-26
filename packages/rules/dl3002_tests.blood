@@ -1,0 +1,140 @@
+// Converted by scripts/port-tests from DL3002Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3002: last user should not be root" {
+    check_catches("DL3002", lines(["FROM scratch", "USER root"]))
+}
+
+test "DL3002: no root" {
+    check_catches_not("DL3002", lines(["FROM scratch", "USER foo"]))
+}
+
+test "DL3002: no root UID" {
+    check_catches("DL3002", lines(["FROM scratch", "USER 0"]))
+}
+
+test "DL3002: no root:root" {
+    check_catches("DL3002", lines(["FROM scratch", "USER root:root"]))
+}
+
+test "DL3002: no UID:GID" {
+    check_catches("DL3002", lines(["FROM scratch", "USER 0:0"]))
+}
+
+test "DL3002: can switch back to non root" {
+    check_catches_not("DL3002", lines(["FROM scratch", "USER root", "RUN something", "USER foo"]))
+}
+
+test "DL3002: warns on transitive root user" {
+    check_catches("DL3002", lines([
+        "FROM debian as base",
+        "USER root",
+        "RUN something",
+        "FROM base",
+        "RUN something else",
+    ]))
+}
+
+test "DL3002: warns on multiple stages" {
+    check_catches("DL3002", lines([
+        "FROM debian as base",
+        "USER root",
+        "RUN something",
+        "FROM scratch",
+        "USER foo",
+        "RUN something else",
+    ]))
+}
+
+test "DL3002: does not warn when switching in multiple stages" {
+    check_catches_not("DL3002", lines([
+        "FROM debian as base",
+        "USER root",
+        "RUN something",
+        "USER foo",
+        "FROM scratch",
+        "RUN something else",
+    ]))
+}
+
+test "DL3002: warns when an ENV value makes the last user root" {
+    check_catches("DL3002", lines(["FROM scratch", "ENV user=root", "USER $$user"]))
+}
+
+test "DL3002: warns for a braced ENV reference" {
+    check_catches("DL3002", lines(["FROM scratch", "ENV user=root", "USER $${user}"]))
+}
+
+test "DL3002: warns when the uid comes from ENV" {
+    check_catches("DL3002", lines(["FROM scratch", "ENV uid=0", "USER $${uid}:app"]))
+}
+
+test "DL3002: follows an ENV value that points at another variable" {
+    check_catches("DL3002", lines(["FROM scratch", "ENV user=root", "ENV name=$$user", "USER $$name"]))
+}
+
+test "DL3002: follows a variable defined earlier in the same ENV" {
+    check_catches("DL3002", lines(["FROM scratch", "ENV user=root name=$$user", "USER $$name"]))
+}
+
+test "DL3002: does not use a variable defined later in the same ENV" {
+    check_catches_not("DL3002", lines(["FROM scratch", "ENV name=$$user user=root", "USER $$name"]))
+}
+
+test "DL3002: does not warn when ENV sets a non-root user" {
+    check_catches_not("DL3002", lines(["FROM scratch", "ENV user=app", "USER $${user}"]))
+}
+
+test "DL3002: does not warn when the user variable was never set" {
+    check_catches_not("DL3002", lines(["FROM scratch", "USER $${user}"]))
+}
+
+test "DL3002: does not treat a default substitution as root" {
+    check_catches_not("DL3002", lines(["FROM scratch", "USER $${user:-root}"]))
+}
+
+test "DL3002: uses the latest ENV value in the same stage" {
+    check_catches_not("DL3002", lines(["FROM scratch", "ENV user=root", "ENV user=app", "USER $$user"]))
+}
+
+test "DL3002: does not carry ENV into the next stage" {
+    check_catches_not("DL3002", lines(["FROM scratch", "ENV user=root", "FROM scratch", "USER $$user"]))
+}
+
+test "DL3002: warns when an ENV value inherited from a parent stage makes the user root" {
+    check_catches("DL3002", lines([
+        "FROM scratch AS base",
+        "ENV user=root",
+        "FROM scratch AS unrelated",
+        "ENV user=app",
+        "FROM base",
+        "USER $$user",
+    ]))
+}
+
+test "DL3002: uses the child's ENV instead of the inherited value when overwritten" {
+    check_catches_not("DL3002", lines([
+        "FROM scratch AS base",
+        "ENV user=root",
+        "FROM base",
+        "ENV user=app",
+        "USER $$user",
+    ]))
+}
+
+test "DL3002: does not inherit ENV from a stage alias matching a tagged image name" {
+    check_catches_not("DL3002", lines([
+        "FROM scratch AS base",
+        "ENV user=root",
+        "FROM base:latest",
+        "USER $$user",
+    ]))
+}
+
+test "DL3002: does not treat an escaped dollar as a variable" {
+    check_catches_not("DL3002", lines(["FROM scratch", "ENV user=root", "USER $$$$user:0"]))
+}
+
+test "DL3002: warns when a quoted user variable resolves to root" {
+    check_catches("DL3002", lines(["FROM scratch", "ENV user=root", "USER \"$$user\""]))
+}

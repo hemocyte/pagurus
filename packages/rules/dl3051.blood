@@ -1,0 +1,6 @@
+/// DL3051: labels of the schema that are empty.
+namespace rules
+
+pub fn dl3051(d: Dockerfile, settings: Settings) -> Vec<Finding> {
+    bad_labels(d, settings.label_schema, "DL3051", { name => "label `$name` is empty." }, { value => value.is_empty() })
+}

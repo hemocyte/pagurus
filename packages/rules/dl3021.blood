@@ -1,0 +1,12 @@
+/// DL3021: `COPY` of several files to something that isn't a folder.
+namespace rules
+
+pub fn dl3021(d: Dockerfile) -> Vec<Finding> {
+    Problem {
+        code: "DL3021",
+        severity: .Error,
+        message: "COPY with more than 2 arguments requires the last argument to end with /",
+    }.where_step(d.steps) { s =>
+        s.instruction is .Copy(copy) && copy.sources.len() > 1 && !drop_quotes(copy.target).ends_with("/")
+    }
+}

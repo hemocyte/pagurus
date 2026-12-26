@@ -1,0 +1,57 @@
+// What Limulus gets to check, and what's kept of its answer.
+namespace rules
+
+priv fn scripts_from(text: str) -> Vec<ShellScript> needs { std.test.Asserts } {
+    scripts_of(Dockerfile.read(tree_of(text, false)))
+}
+
+/// The findings in the scripts of a Dockerfile, as line and code.
+priv fn found_in(text: str) -> Vec<str> needs { std.test.Asserts } {
+    let checked = [s.check() for s in scripts_from(text)]
+    ["${f.line} ${f.code}" for found in checked if found is .Some(f)]
+}
+
+test "a script has its shell, and variables before the text" {
+    let got = scripts_from("FROM a\nSHELL [\"/bin/bash\", \"-c\"]\nARG version\nENV z=1\nRUN echo $$z\n")
+    let proxies = "export FTP_PROXY=1\nexport HTTPS_PROXY=1\nexport HTTP_PROXY=1\nexport NO_PROXY=1\nexport ftp_proxy=1\nexport http_proxy=1\nexport https_proxy=1\nexport no_proxy=1\n"
+    assert got == [ShellScript { line: 5, shell: "/bin/bash", text: "${proxies}export version=1\nexport z=1\necho $$z" }]
+}
+
+test "scripts in languages that ShellCheck doesn't know aren't checked" {
+    assert scripts_from("FROM a\nSHELL [\"pwsh\", \"-c\"]\nRUN b\n").is_empty()
+    assert scripts_from("FROM a\nRUN <<EOF\n#!/usr/bin/env python\nx\nEOF\n").is_empty()
+}
+
+test "a script has its last finding, on the line of its instruction" {
+    assert found_in("FROM a\nRUN echo $$b; cd x\nRUN true\nRUN \\\n  cd x; echo $$b\n") == ["2 SC2164", "4 SC2086"]
+}
+
+test "a finding has ShellCheck's message and severity" {
+    let severities: Vec<(str, Severity, str)> = [
+        ("cd /tmp", .Warning, "Use 'cd ... || exit' or 'cd ... || return' in case cd fails."),
+        ("echo $$foo", .Info, "Double quote to prevent globbing and word splitting."),
+        ("x=`ls`; echo \"$$x\"", .Style, "Use $$(...) notation instead of legacy backticks `...`."),
+        ("[ a ==b ]", .Error, "You are missing a required space here."),
+    ]
+    for (text, severity, message) in severities {
+        let .Some(got) = scripts_from("FROM a\nRUN $text\n")[0].check() else {
+            std.test.assert_msg(false, text)
+            continue
+        }
+        std.test.assert_msg(got.severity == severity && got.message == message, "${got.severity} ${got.message}")
+    }
+}
+
+test "the shell decides the dialect" {
+    let arrays = "RUN a=(1 2); echo \"$${a[1]}\"\n"
+    assert found_in("FROM a\n$arrays") == ["2 SC3054"]
+    assert found_in("FROM a\nSHELL [\"/bin/dash\", \"-c\"]\n$arrays") == ["3 SC3054"]
+    assert found_in("FROM a\nSHELL [\"/bin/bash\", \"-c\"]\n$arrays") == []
+    assert found_in("FROM a\nSHELL [\"/usr/bin/ksh\", \"-c\"]\n$arrays") == []
+    assert found_in("FROM a\nSHELL [\"bash\", \"-c\"]\n$arrays") == ["3 SC2239"]
+    assert found_in("FROM a\nSHELL [\"/bin/fish\", \"-c\"]\n$arrays") == ["3 SC1071"]
+}
+
+test "a script that sources a file isn't told that it can't be read" {
+    assert found_in("FROM a\nRUN x=a; . /etc/profile; . \"$$x\"\n") == []
+}

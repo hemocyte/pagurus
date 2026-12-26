@@ -1,0 +1,262 @@
+// Converted by scripts/port-tests from ParserSpec.hs of language-docker. Don't edit.
+namespace dockerfile
+
+test "Instructions: no default" {
+    check_ast("ARG FOO", [.Arg { name: "FOO", default: .None }])
+}
+
+test "Instructions: no default with =" {
+    check_ast("ARG FOO=", [.Arg { name: "FOO", default: .None }])
+}
+
+test "Instructions: with default" {
+    check_ast("ARG FOO=bar", [.Arg { name: "FOO", default: .Some("bar") }])
+}
+
+test "Instructions: parse untagged image" {
+    check_ast("FROM busybox", [.From(BaseImage { image: Image { name: "busybox" } })])
+}
+
+test "Instructions: parse tagged image" {
+    check_ast("FROM busybox:5.12-dev", [.From(BaseImage { image: Image { name: "busybox" }, tag: .Some("5.12-dev") })])
+}
+
+test "Instructions: parse digested image" {
+    check_ast("FROM ubuntu@sha256:0ef2e08ed3fab", [.From(BaseImage { image: Image { name: "ubuntu" }, digest: .Some("sha256:0ef2e08ed3fab") })])
+}
+
+test "Instructions: parse digested image with tag" {
+    check_ast("FROM ubuntu:14.04@sha256:0ef2e08ed3fab", [.From(BaseImage { image: Image { name: "ubuntu" }, tag: .Some("14.04"), digest: .Some("sha256:0ef2e08ed3fab") })])
+}
+
+test "Instructions: parse image with spaces at the end" {
+    check_ast("FROM dockerfile/mariadb ", [.From(BaseImage { image: Image { name: "dockerfile/mariadb" } })])
+}
+
+test "Instructions: parse untagged image (2)" {
+    check_ast("FROM busybox as foo", [.From(BaseImage { image: Image { name: "busybox" }, alias: .Some("foo") })])
+}
+
+test "Instructions: parse tagged image (2)" {
+    check_ast("FROM busybox:5.12-dev AS foo-bar", [.From(BaseImage { image: Image { name: "busybox" }, tag: .Some("5.12-dev"), alias: .Some("foo-bar") })])
+}
+
+test "Instructions: parse diggested image" {
+    check_ast("FROM ubuntu@sha256:0ef2e08ed3fab AS foo", [.From(BaseImage { image: Image { name: "ubuntu" }, digest: .Some("sha256:0ef2e08ed3fab"), alias: .Some("foo") })])
+}
+
+test "Instructions: parse untagged image with platform" {
+    check_ast("FROM --platform=linux busybox", [.From(BaseImage { image: Image { name: "busybox" }, platform: .Some("linux") })])
+}
+
+test "Instructions: parse tagged image with platform" {
+    check_ast("FROM --platform=linux busybox:foo", [.From(BaseImage { image: Image { name: "busybox" }, tag: .Some("foo"), platform: .Some("linux") })])
+}
+
+test "Instructions: registry without port" {
+    check_ast("FROM foo.com/node", [.From(BaseImage { image: Image { registry: .Some("foo.com"), name: "node" } })])
+}
+
+test "Instructions: parse with port and tag" {
+    check_ast("FROM myregistry.com:5000/imagename:5.12-dev", [.From(BaseImage { image: Image { registry: .Some("myregistry.com:5000"), name: "imagename" }, tag: .Some("5.12-dev") })])
+}
+
+test "Instructions: Not a registry if no TLD" {
+    check_ast("FROM myfolder/imagename:5.12-dev", [.From(BaseImage { image: Image { name: "myfolder/imagename" }, tag: .Some("5.12-dev") })])
+}
+
+test "Instructions: keeps ':' inside an expansion out of the tag" {
+    check_ast("FROM $${IMAGE_PREFIX:?}$${DISTRO:?}:$${VERSION_DISTRO:?}", [.From(BaseImage { image: Image { name: "$${IMAGE_PREFIX:?}$${DISTRO:?}" }, tag: .Some("$${VERSION_DISTRO:?}") })])
+}
+
+test "Instructions: handles :- and :+ operators" {
+    check_ast("FROM $${BASE:-alpine}:$${TAG:+edge}", [.From(BaseImage { image: Image { name: "$${BASE:-alpine}" }, tag: .Some("$${TAG:+edge}") })])
+}
+
+test "Instructions: handles a nested expansion" {
+    check_ast("FROM $${BASE:-$${DEFAULT}}", [.From(BaseImage { image: Image { name: "$${BASE:-$${DEFAULT}}" } })])
+}
+
+test "Instructions: keeps expansion with a slash in the registry" {
+    check_ast("FROM $${REGISTRY:-docker.io/library}/myimage:tag", [.From(BaseImage { image: Image { name: "$${REGISTRY:-docker.io/library}/myimage" }, tag: .Some("tag") })])
+}
+
+test "Instructions: an unterminated $${ stays on its line" {
+    check_ast("FROM $${BASE:x\nRUN y", [.From(BaseImage { image: Image { name: "$${BASE:x" } }), .Run(Run { args: .Text("y") })])
+}
+
+test "Instructions: an unterminated $${ keeps a following alias" {
+    check_ast("FROM $${BASE AS build", [.From(BaseImage { image: Image { name: "$${BASE" }, alias: .Some("build") })])
+}
+
+test "Instructions: nested expansion with unterminated $${" {
+    check_ast("FROM $${BASE:-$${DEFAULT}", [.From(BaseImage { image: Image { name: "$${BASE:-$${DEFAULT}" } })])
+}
+
+test "Instructions: parse label" {
+    check_ast("LABEL foo=bar", [.Label([Pair { key: "foo", value: "bar" }])])
+}
+
+test "Instructions: parse space separated label" {
+    check_ast("LABEL foo bar baz", [.Label([Pair { key: "foo", value: "bar baz" }])])
+}
+
+test "Instructions: parse quoted labels" {
+    check_ast("LABEL \"foo bar\"=baz", [.Label([Pair { key: "foo bar", value: "baz" }])])
+}
+
+test "Instructions: parses multiline labels" {
+    check_ast(lines([
+        "LABEL foo=bar \\",
+        "hobo=mobo",
+    ]), [.Label([Pair { key: "foo", value: "bar" }, Pair { key: "hobo", value: "mobo" }])])
+}
+
+test "Instructions: parses unquoted pair" {
+    check_ast("ENV foo=bar", [.Env([Pair { key: "foo", value: "bar" }])])
+}
+
+test "Instructions: parse with space between key and value" {
+    check_ast("ENV foo bar", [.Env([Pair { key: "foo", value: "bar" }])])
+}
+
+test "Instructions: parse with more then one (white)space between key and value" {
+    check_ast("ENV          NODE_VERSION  \t   v5.7.1", [.Env([Pair { key: "NODE_VERSION", value: "v5.7.1" }])])
+}
+
+test "Instructions: parse quoted value pair" {
+    check_ast("ENV foo=\"bar\"", [.Env([Pair { key: "foo", value: "bar" }])])
+}
+
+test "Instructions: parse multiple unquoted pairs" {
+    check_ast("ENV foo=bar baz=foo", [.Env([Pair { key: "foo", value: "bar" }, Pair { key: "baz", value: "foo" }])])
+}
+
+test "Instructions: parse multiple quoted pairs" {
+    check_ast("ENV foo=\"bar\" baz=\"foo\"", [.Env([Pair { key: "foo", value: "bar" }, Pair { key: "baz", value: "foo" }])])
+}
+
+test "Instructions: env works before cmd" {
+    check_ast("ENV PATH=\"/root\"\nCMD [\"hadolint\",\"-i\"]", [.Env([Pair { key: "PATH", value: "/root" }]), .Cmd(.List("hadolint -i"))])
+}
+
+test "Instructions: parse with two spaces between" {
+    check_ast("ENV NODE_VERSION=v5.7.1  DEBIAN_FRONTEND=noninteractive", [.Env([Pair { key: "NODE_VERSION", value: "v5.7.1" }, Pair { key: "DEBIAN_FRONTEND", value: "noninteractive" }])])
+}
+
+test "Instructions: have envs on multiple lines" {
+    check_ast(lines([
+        "FROM busybox",
+        "ENV NODE_VERSION=v5.7.1 \\",
+        "DEBIAN_FRONTEND=noninteractive",
+    ]), [.From(BaseImage { image: Image { name: "busybox" } }), .Env([Pair { key: "NODE_VERSION", value: "v5.7.1" }, Pair { key: "DEBIAN_FRONTEND", value: "noninteractive" }])])
+}
+
+test "Instructions: parses long env over multiple lines" {
+    check_ast(lines([
+        "ENV LD_LIBRARY_PATH=\"/usr/lib/\" \\",
+        "APACHE_RUN_USER=\"www-data\" APACHE_RUN_GROUP=\"www-data\"",
+    ]), [.Env([Pair { key: "LD_LIBRARY_PATH", value: "/usr/lib/" }, Pair { key: "APACHE_RUN_USER", value: "www-data" }, Pair { key: "APACHE_RUN_GROUP", value: "www-data" }])])
+}
+
+test "Instructions: parse single var list" {
+    check_ast("ENV foo val1 val2 val3 val4", [.Env([Pair { key: "foo", value: "val1 val2 val3 val4" }])])
+}
+
+test "Instructions: parses many env lines with an equal sign in the value" {
+    check_ast(lines([
+        "ENV TOMCAT_VERSION 9.0.2",
+        "ENV TOMCAT_URL foo.com?q=1",
+    ]), [.Env([Pair { key: "TOMCAT_VERSION", value: "9.0.2" }]), .Env([Pair { key: "TOMCAT_URL", value: "foo.com?q=1" }])])
+}
+
+test "Instructions: parses many env lines in mixed style" {
+    check_ast(lines([
+        "ENV myName=\"John Doe\" myDog=Rex\\ The\\ Dog \\",
+        "    myCat=fluffy",
+    ]), [.Env([Pair { key: "myName", value: "John Doe" }, Pair { key: "myDog", value: "Rex The Dog" }, Pair { key: "myCat", value: "fluffy" }])])
+}
+
+test "Instructions: parses many env with backslashes" {
+    check_ast("ENV JAVA_HOME=C:\\\\jdk1.8.0_112\n", [.Env([Pair { key: "JAVA_HOME", value: "C:\\\\jdk1.8.0_112" }])])
+}
+
+test "Instructions: parses env with % in them" {
+    check_ast("ENV PHP_FPM_ACCESS_FORMAT=\"prefix \\\"quoted\\\" suffix\"\n", [.Env([Pair { key: "PHP_FPM_ACCESS_FORMAT", value: "prefix \"quoted\" suffix" }])])
+}
+
+test "Instructions: parses env with % in them (2)" {
+    check_ast("ENV PHP_FPM_ACCESS_FORMAT=\"%R - %u %t \\\"%m %r\\\" %s\"\n", [.Env([Pair { key: "PHP_FPM_ACCESS_FORMAT", value: "%R - %u %t \"%m %r\" %s" }])])
+}
+
+test "Instructions: quoted shell params" {
+    check_ast("SHELL [\"/bin/bash\",  \"-c\"]", [.Shell(.List("/bin/bash -c"))])
+}
+
+test "Instructions: maintainer of untagged scratch image" {
+    check_ast("FROM scratch\nMAINTAINER hudu@mail.com", [.From(BaseImage { image: Image { name: "scratch" } }), .Maintainer("hudu@mail.com")])
+}
+
+test "Instructions: maintainer with mail" {
+    check_ast("MAINTAINER hudu@mail.com", [.Maintainer("hudu@mail.com")])
+}
+
+test "Instructions: maintainer only mail after from" {
+    check_ast("FROM busybox\nMAINTAINER hudu@mail.com", [.From(BaseImage { image: Image { name: "busybox" } }), .Maintainer("hudu@mail.com")])
+}
+
+test "Instructions: multiple comments before run" {
+    check_ast(lines([
+        "# line 1",
+        "# line 2",
+        "RUN apt-get update",
+    ]), [.Comment(" line 1"), .Comment(" line 2"), .Run(Run { args: .Text("apt-get update") })])
+}
+
+test "Instructions: multiple comments after run" {
+    check_ast(lines([
+        "RUN apt-get update",
+        "# line 1",
+        "# line 2",
+    ]), [.Run(Run { args: .Text("apt-get update") }), .Comment(" line 1"), .Comment(" line 2")])
+}
+
+test "Instructions: empty comment" {
+    check_ast(lines(["#", "# Hello"]), [.Comment(""), .Comment(" Hello")])
+}
+
+test "Instructions: many escaped lines" {
+    check_ast(lines([
+        "ENV A=\"a.sh\" \\",
+        "    # comment a",
+        "    B=\"b.sh\" \\",
+        "    c=\"true\"",
+        "",
+    ]), [.Env([Pair { key: "A", value: "a.sh" }, Pair { key: "B", value: "b.sh" }, Pair { key: "c", value: "true" }])])
+}
+
+test "Instructions: accepts backslash inside string" {
+    check_ast("RUN grep 'foo \\.'", [.Run(Run { args: .Text("grep 'foo \\.'") })])
+}
+
+test "Instructions: tolerates spaces after a newline escape" {
+    check_ast(lines([
+        "FROM busy\\     ",
+        "box",
+        "RUN echo\\    ",
+        " hello",
+    ]), [.From(BaseImage { image: Image { name: "busybox" } }), .Run(Run { args: .Text("echo hello") })])
+}
+
+test "Instructions: Correctly joins blank lines starting with comments" {
+    check_ast(lines([
+        "FROM busybox",
+        "# I forgot to remove the backslash \\",
+        "# This is a comment",
+        "RUN echo hello",
+    ]), [.From(BaseImage { image: Image { name: "busybox" } }), .Comment(" I forgot to remove the backslash \\"), .Comment(" This is a comment"), .Run(Run { args: .Text("echo hello") })])
+}
+
+test "Instructions: should handle lowercase instructions (#7 - https://github.com/beijaflor-io/haskell-language-dockerfile/issues/7)" {
+    check_ast("from ubuntu", [.From(BaseImage { image: Image { name: "ubuntu" } })])
+}

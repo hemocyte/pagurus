@@ -1,0 +1,29 @@
+/// What the rules about labels share. Each checks every label in the schema by
+/// itself, in the order of their names.
+namespace rules
+
+/// A finding for each `LABEL` where a label of the schema that passes `applies` has
+/// a value that is `bad`. `message` says what's wrong with a label by its name.
+pub fn bad_labels(
+    d: Dockerfile,
+    labels: Vec<Label>,
+    code: str,
+    message: str -> str from { message },
+    bad: str -> bool from { bad },
+) -> Vec<Finding> {
+    let out: Vec<Finding> = []
+    for label in labels {
+        let problem = Problem { code: code.clone(), severity: .Warning, message: message(label.name) }
+        for s in d.steps {
+            if s.instruction is .Label(pairs) && pairs.any({ p => p.key == label.name && bad(p.value) }) {
+                out.push(problem.at(s.line))
+            }
+        }
+    }
+    out
+}
+
+/// The labels whose values have to be a `kind`.
+pub fn Settings.labels_of(settings: Settings, kind: LabelType) -> Vec<Label> {
+    [l.clone() for l in settings.label_schema if l.kind == kind]
+}

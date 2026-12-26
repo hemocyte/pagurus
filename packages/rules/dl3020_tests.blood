@@ -1,0 +1,46 @@
+// Converted by scripts/port-tests from DL3020Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3020: add for tar" {
+    check_catches_not("DL3020", "ADD file.tar /usr/src/app/")
+}
+
+test "DL3020: add for gzip" {
+    check_catches_not("DL3020", "ADD file.gz /usr/src/app/")
+}
+
+test "DL3020: add for bz2" {
+    check_catches_not("DL3020", "ADD file.bz2 /usr/src/app/")
+}
+
+test "DL3020: add for xz" {
+    check_catches_not("DL3020", "ADD file.xz /usr/src/app/")
+}
+
+test "DL3020: add for tgz" {
+    check_catches_not("DL3020", "ADD file.tgz /usr/src/app/")
+}
+
+test "DL3020: add for url" {
+    check_catches_not("DL3020", "ADD http://file.com /usr/src/app/")
+}
+
+test "DL3020: using add" {
+    check_catches("DL3020", "ADD file /usr/src/app/")
+}
+
+test "DL3020: warn for zip" {
+    check_catches("DL3020", "ADD file.zip /usr/src/app/")
+}
+
+test "DL3020: add for tgz with quotes" {
+    check_catches_not("DL3020", "ADD \"file.tgz\" /usr/src/app/")
+}
+
+test "DL3020: add for url with quotes" {
+    check_catches_not("DL3020", "ADD \"http://file.com\" /usr/src/app/")
+}
+
+test "DL3020: warn for zip with quotes" {
+    check_catches("DL3020", "ADD \"file.zip\" /usr/src/app/")
+}

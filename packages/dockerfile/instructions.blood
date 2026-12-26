@@ -1,0 +1,296 @@
+/// The instructions of a Dockerfile, one parser each.
+namespace dockerfile
+
+/// How the instructions start, in the order they're tried.
+const INITIALS: [u32; 19] = [
+    'o', 'f', 'c', 'r', 'w', 'e', 'v', 'e', 'e', 'a', 'u', 'l', 's', 'c', 's', 'm', 'a', '#', 'h',
+]
+
+/// One instruction, not including the end of its line.
+pub fn instruction(mut p: Parser) -> Option<Instruction> {
+    p.choice(19) { p, i =>
+        // Saves trying each name in full.
+        if !p.explain && !p.starts_with(INITIALS[i]) { return .None }
+        match i {
+            0 => onbuild(mut p)
+            1 => from(mut p)
+            2 => copy(mut p)
+            3 => run(mut p)
+            4 => .Some(Instruction.Workdir(line_after(mut p, "WORKDIR", "the workdir path")?))
+            5 => .Some(Instruction.Entrypoint(arguments_after(mut p, "ENTRYPOINT")?))
+            6 => .Some(Instruction.Volume(line_after(mut p, "VOLUME", "the volume path")?))
+            7 => expose(mut p)
+            8 => .Some(Instruction.Env(pairs_after(mut p, "ENV")?))
+            9 => arg(mut p)
+            10 => .Some(Instruction.User(line_after(mut p, "USER", "the user")?))
+            11 => .Some(Instruction.Label(pairs_after(mut p, "LABEL")?))
+            12 => .Some(Instruction.Stopsignal(line_after(mut p, "STOPSIGNAL", "the stop signal")?))
+            13 => .Some(Instruction.Cmd(arguments_after(mut p, "CMD")?))
+            14 => .Some(Instruction.Shell(arguments_after(mut p, "SHELL")?))
+            15 => .Some(Instruction.Maintainer(line_after(mut p, "MAINTAINER", "the maintainer name")?))
+            16 => add(mut p)
+            17 => comment_or_pragma(mut p)
+            _ => healthcheck(mut p)
+        }
+    }
+}
+
+priv fn line_after(mut p: Parser, name: str, what: str) -> Option<str> {
+    reserved(mut p, name)?
+    rest_of_line(mut p, what)
+}
+
+/// `ONBUILD` in front of an instruction, which can be another `ONBUILD`. A loop goes through
+/// those, because thousands of them would be too deep for the stack.
+priv fn onbuild(mut p: Parser) -> Option<Instruction> {
+    reserved(mut p, "ONBUILD")?
+    let more: u64 = 0
+    while true {
+        let start = p.pos
+        let hints = p.hints.clone()
+        if reserved(mut p, "ONBUILD") is .None {
+            if p.pos != start { return .None }
+            p.hints = hints
+            break
+        }
+        more += 1
+    }
+    let out = Instruction.OnBuild(instruction(mut p)?)
+    for _ in 0..more { out = Instruction.OnBuild(move out) }
+    .Some(out)
+}
+
+priv fn arg(mut p: Parser) -> Option<Instruction> {
+    reserved(mut p, "ARG")?
+    p.choice(3) { p, i =>
+        match i {
+            0 => p.label("the arg name") { p =>
+                p.attempt { p =>
+                    let name = word_until(mut p, "the argument name") { c => c == '=' }?
+                    p.char('=')?
+                    let default = rest_of_line(mut p, "the argument value")?
+                    .Some(Instruction.Arg { name, default: .Some(default) })
+                }
+            }
+            1 => p.label("the arg name") { p =>
+                p.attempt { p =>
+                    let name = word_until(mut p, "the argument name") { c => c == '=' }?
+                    rest_of_line(mut p, "the rest")?
+                    .Some(Instruction.Arg { name, default: .None })
+                }
+            }
+            _ => .Some(Instruction.Arg { name: rest_of_line(mut p, "the argument name")?, default: .None })
+        }
+    }
+}
+
+// Comments and pragmas
+
+/// `# escape=`, `# syntax=` or any other comment.
+pub fn comment_or_pragma(mut p: Parser) -> Option<Instruction> {
+    p.choice(2) { p, i =>
+        match i {
+            0 => p.label("a pragma") { p => p.attempt(pragma) }
+            _ => .Some(Instruction.Comment(comment(mut p)?))
+        }
+    }
+}
+
+priv fn pragma(mut p: Parser) -> Option<Instruction> {
+    p.char('#')?
+    spaces(mut p)
+    p.choice(2) { p, i =>
+        match i {
+            0 => p.label("an escape") { p =>
+                pragma_name(mut p, "escape")?
+                .Some(Instruction.Escape(literal_char(mut p)?))
+            }
+            _ => p.label("a syntax") { p =>
+                pragma_name(mut p, "syntax")?
+                .Some(Instruction.Syntax(rest_of_line(mut p, "the syntax")?))
+            }
+        }
+    }
+}
+
+priv fn pragma_name(mut p: Parser, name: str) -> Option<()> {
+    p.string(name)?
+    spaces(mut p)
+    p.string("=")?
+    spaces(mut p)
+    .Some(())
+}
+
+// Commands
+
+/// The exec form, the shell form or a heredoc.
+pub fn arguments(mut p: Parser) -> Option<Arguments> {
+    p.choice(3) { p, i =>
+        match i {
+            0 => p.attempt { p => .Some(Arguments.Text(heredoc(mut p)?)) }
+            1 => p.attempt { p =>
+                let items = bracketed_list(mut p, double_quoted_escaped)?
+                .Some(Arguments.List(std.text.join(items, " ")))
+            }
+            _ => p.attempt { p =>
+                p.either({ p => p.attempt { p => .Some(Arguments.Text(text_before_heredoc(mut p)?)) } }, { p =>
+                    .Some(Arguments.Text(rest_of_line(mut p, "the shell arguments")?))
+                })
+            }
+        }
+    }
+}
+
+pub fn arguments_after(mut p: Parser, name: str) -> Option<Arguments> {
+    reserved(mut p, name)?
+    arguments(mut p)
+}
+
+// Key-value pairs
+
+priv fn pairs_after(mut p: Parser, name: str) -> Option<Vec<Pair>> {
+    reserved(mut p, name)?
+    p.sep_end_by1({ p => p.label("a key value pair (key=value)", pair) }, required_gap)
+}
+
+priv fn pair(mut p: Parser) -> Option<Pair> {
+    let key = pair_word(mut p) { c => c != '=' }?
+    let value = p.choice(2) { p, i =>
+        match i {
+            0 => {
+                p.char('=')?
+                pair_word(mut p) { c => c != ' ' && c != '\t' }
+            }
+            _ => {
+                required_gap(mut p)?
+                rest_of_line(mut p, "value")
+            }
+        }
+    }?
+    .Some(Pair { key, value })
+}
+
+/// Quoted and unquoted pieces next to each other.
+priv fn pair_word(mut p: Parser, accept: u32 -> bool from { accept }) -> Option<str> {
+    let pieces = p.many { p =>
+        p.choice(3) { p, i =>
+            match i {
+                0 => p.label("a string inside double quotes", double_quoted_escaped)
+                1 => p.label("a string inside single quotes", single_quoted_escaped)
+                _ => p.label("a string with no quotes") { p => unquoted(mut p, accept) }
+            }
+        }
+    }?
+    .Some(std.text.join(pieces, ""))
+}
+
+priv fn unquoted(mut p: Parser, accept: u32 -> bool from { accept }) -> Option<str> {
+    let text = string_with_escapes(
+        mut p,
+        { c => c == ' ' || c == '\t' },
+        { c => accept(c) && c != '"' && c != '\'' },
+        { p => p.either({ p => p.char(' ') }, { p => p.char('\t') }) },
+    )?
+    if text.is_empty() { return p.refuse<str>("a non empty string") }
+    if text.starts_with("'") {
+        return p.fail_with<str>(QUOTE, "unexpected end of single quoted string $text (unmatched quote)")
+    }
+    if text.starts_with("\"") {
+        return p.fail_with<str>(QUOTE, "unexpected end of double quoted string $text (unmatched quote)")
+    }
+    .Some(text)
+}
+
+// EXPOSE
+
+priv fn expose(mut p: Parser) -> Option<Instruction> {
+    reserved(mut p, "EXPOSE")?
+    .Some(Instruction.Expose(p.sep_end_by(port_spec, required_gap)?))
+}
+
+priv fn port_spec(mut p: Parser) -> Option<PortSpec> {
+    p.choice(2) { p, i =>
+        match i {
+            0 => p.label("A range of ports optionally followed by the protocol") { p => p.attempt(port_range) }
+            _ => p.label("A port optionally followed by the protocol") { p =>
+                .Some(PortSpec.Single(port(mut p)?))
+            }
+        }
+    }
+}
+
+priv fn port(mut p: Parser) -> Option<Port> {
+    p.choice(3) { p, i =>
+        match i {
+            0 => p.label("a variable") { p =>
+                p.attempt { p =>
+                    p.char('$')?
+                    let name = word_until(mut p, "the variable name") { c => c == '$' }?
+                    .Some(Port.Variable("$$$name"))
+                }
+            }
+            1 => p.label("a port with its protocol (udp/tcp)") { p =>
+                p.attempt { p =>
+                    let number = natural(mut p)?
+                    .Some(Port.Number { number, protocol: protocol(mut p)? })
+                }
+            }
+            _ => p.label("a valid port number") { p =>
+                let number = natural(mut p)?
+                p.not_followed_by { p => p.either({ p => p.string("/") }, { p => p.string("-") }) }?
+                .Some(Port.Number { number, protocol: .Tcp })
+            }
+        }
+    }
+}
+
+priv fn protocol(mut p: Parser) -> Option<Protocol> {
+    p.char('/')?
+    p.choice(2) { p, i =>
+        match i {
+            0 => p.attempt { p =>
+                p.choice(2) { p, j =>
+                    match j {
+                        0 => {
+                            p.string_fold("tcp")?
+                            .Some(Protocol.Tcp)
+                        }
+                        _ => {
+                            p.string_fold("udp")?
+                            .Some(Protocol.Udp)
+                        }
+                    }
+                }
+            }
+            _ => p.refuse<Protocol>("invalid protocol")
+        }
+    }
+}
+
+priv fn port_range(mut p: Parser) -> Option<PortSpec> {
+    let first = range_limit(mut p)?
+    p.char('-')?
+    let last = p.attempt(range_limit)?
+    let both = p.either({ p => p.attempt(protocol) }, { _ => .Some(Protocol.Tcp) })?
+    .Some(PortSpec.Range { first: with_protocol(first, both), last: with_protocol(last, both) })
+}
+
+priv fn with_protocol(port: Port, protocol: Protocol) -> Port {
+    match port {
+        .Number { number, .. } => Port.Number { number, protocol }
+        .Variable(text) => Port.Variable(text.clone())
+    }
+}
+
+priv fn range_limit(mut p: Parser) -> Option<Port> {
+    p.choice(2) { p, i =>
+        match i {
+            0 => .Some(Port.Number { number: natural(mut p)?, protocol: .Tcp })
+            _ => {
+                p.char('$')?
+                let name = word_until(mut p, "the variable name") { c => c == '-' || c == '/' }?
+                .Some(Port.Variable("$$$name"))
+            }
+        }
+    }
+}

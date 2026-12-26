@@ -1,0 +1,19 @@
+/// DL3018: `apk add` without versions.
+namespace rules
+
+pub fn dl3018(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3018",
+        severity: .Warning,
+        message: "Pin versions in apk add. Instead of `apk add <package>` use `apk add <package>=<version>`",
+    }
+    d.both_with(["apk"]) { steps =>
+        problem.where_command(steps) { c =>
+            c.runs(["apk"], ["add"])
+                && c.without_values(["t", "virtual", "repository", "X"]).plain_args().any { p =>
+                    p != "add" && !p.ends_with(".apk") && !p.contains("=") && !p.contains("~") && !p.contains(">")
+                        && !p.contains("<")
+                }
+        }
+    }
+}

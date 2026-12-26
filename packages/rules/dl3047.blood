@@ -1,0 +1,15 @@
+/// DL3047: `wget` that fills the build log.
+namespace rules
+
+priv const QUIET: [str; 8] = ["progress", "q", "quiet", "o", "output-file", "a", "append-output", "no-verbose"]
+
+pub fn dl3047(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3047",
+        severity: .Info,
+        message: "Avoid use of wget without progress bar. Use `wget --progress=dot:giga <url>`. Or consider using `-q` or `-nv` (shorthands for `--quiet` or `--no-verbose`).",
+    }
+    d.both_with(["wget"]) { steps =>
+        problem.where_command(steps) { c => c.name == "wget" && !c.has_flag(QUIET) && !c.has_arg("-nv") }
+    }
+}

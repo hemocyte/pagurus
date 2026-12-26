@@ -1,0 +1,65 @@
+/// Writes JSON the way Haskell's aeson does, and XML the way fast-xml does.
+namespace report
+
+/// A string in JSON.
+pub fn quoted(text: str) -> str {
+    let out = "\""
+    let from: u64 = 0
+    // Bytes will do: longer characters have none of these in them.
+    let bytes: [u8] = text
+    for at in 0..bytes.len {
+        let c = bytes[at]
+        if c == '"' || c == '\\' || c < 32 {
+            out.push(text[from..at])
+            out.push(match c {
+                '"' => "\\\""
+                '\\' => "\\\\"
+                '\n' => "\\n"
+                '\r' => "\\r"
+                '\t' => "\\t"
+                _ => "\\u00${std.text.to_hex([c])}"
+            })
+            from = at + 1
+        }
+    }
+    out.push(text[from..])
+    out.push("\"")
+    out
+}
+
+/// A text in XML, or the value of an attribute.
+priv fn escaped(text: str, attribute: bool) -> str {
+    let out = ""
+    let from: u64 = 0
+    let bytes: [u8] = text
+    for at in 0..bytes.len {
+        let replacement = match bytes[at] {
+            '&' => "&amp;"
+            '<' => "&lt;"
+            '\r' => "&#xD;"
+            '>' => if attribute { "" } else { "&gt;" }
+            '"' => if attribute { "&quot;" } else { "" }
+            '\t' => if attribute { "&#x9;" } else { "" }
+            '\n' => if attribute { "&#xA;" } else { "" }
+            _ => ""
+        }
+        if !replacement.is_empty() {
+            out.push(text[from..at])
+            out.push(replacement)
+            from = at + 1
+        }
+    }
+    out.push(text[from..])
+    out
+}
+
+/// An element with attributes and, already escaped, what is in it.
+pub fn element(name: str, attributes: Vec<(str, str)>, inside: str) -> str {
+    let out = "<$name"
+    for a in attributes { out.push(" ${a.0}=\"${escaped(a.1, true)}\"") }
+    if inside.is_empty() { "$out/>" } else { "$out>$inside</$name>" }
+}
+
+pub fn xml_text(text: str) -> str { escaped(text, false) }
+
+pub const XML_START: str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"

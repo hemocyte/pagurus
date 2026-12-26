@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Downloads the Dockerfiles in corpus/dockerfiles.tsv to .tools/corpus/real, each from the
+commit it's pinned to, and checks their SHA-256. Skips the ones that are there."""
+import hashlib, pathlib, random, sys, time, urllib.parse, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+REAL = ROOT / ".tools/corpus/real"
+
+
+def fetch(row):
+    identity, repository, commit, path, digest = row
+    target = REAL / identity
+    if target.exists() and hashlib.sha256(target.read_bytes()).hexdigest() == digest:
+        return None
+    url = f"https://raw.githubusercontent.com/{repository}/{commit}/{urllib.parse.quote(path)}"
+    for attempt in range(8):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as answer:
+                data = answer.read()
+            if hashlib.sha256(data).hexdigest() != digest:
+                return f"{url} does not have the pinned SHA-256"
+            target.write_bytes(data)
+            return None
+        except OSError as error:
+            problem = f"{url}: {error}"
+            # GitHub limits how many files it gives in some time, and may say how long to wait.
+            asked = getattr(error, "headers", None) and error.headers.get("Retry-After")
+            time.sleep(int(asked) if asked and asked.isdigit() else min(60, 2 ** attempt * random.uniform(1, 2)))
+    return problem
+
+
+def main():
+    REAL.mkdir(parents=True, exist_ok=True)
+    rows = [x.split("\t") for x in (ROOT / "corpus/dockerfiles.tsv").read_text().splitlines()[1:]]
+    with ThreadPoolExecutor(8) as pool:
+        problems = [x for x in pool.map(fetch, rows) if x]
+    print("\n".join(problems), file=sys.stderr, end="\n" if problems else "")
+    print(f"{len(rows) - len(problems)} of {len(rows)} Dockerfiles in .tools/corpus/real")
+    return 1 if problems else 0
+
+
+sys.exit(main())

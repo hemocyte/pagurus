@@ -1,0 +1,104 @@
+/// `FROM`.
+namespace dockerfile
+
+pub fn from(mut p: Parser) -> Option<Instruction> {
+    reserved(mut p, "FROM")?
+    .Some(Instruction.From(p.either({ p => p.attempt { p => base_image(mut p, true) } }, { p =>
+        base_image(mut p, false)
+    })?))
+}
+
+/// An image reference. With `tagged` it reads a tag where there is one, otherwise
+/// a `:` is an error that names the image.
+priv fn base_image(mut p: Parser, tagged: bool) -> Option<BaseImage> {
+    let platform = p.optional { p => p.attempt(platform) }?
+    p.not_followed_by { p => p.string("--") }?
+    let registry = p.optional { p => p.attempt(registry) }?
+    let name = reference_part(mut p, "the image name with a tag", ['@', ':'])?
+    let tag = p.optional { p =>
+        if tagged {
+            p.char(':')?
+            return reference_part(mut p, "the image tag", ['@', ':'])
+        }
+        p.label("no ':' or a valid image tag string (example: $name:valid-tag)") { p =>
+            p.attempt { p => p.not_followed_by { p => p.string(":") } }
+        }?
+        .Some("")
+    }?
+    let digest = p.optional { p => p.attempt { p =>
+        p.char('@')?
+        word_until(mut p, "the image digest") { c => c == '@' }
+    } }?
+    let alias = p.optional { p => p.attempt { p =>
+        required_gap(mut p)?
+        p.label("'AS' followed by the image alias") { p => p.attempt { p => reserved(mut p, "AS") } }?
+        word_until(mut p, "the image alias") { c => c == '\n' }
+    } }?
+    .Some(BaseImage {
+        image: Image { registry, name },
+        tag: if tagged { tag } else { .None },
+        digest,
+        alias,
+        platform,
+    })
+}
+
+priv fn platform(mut p: Parser) -> Option<str> {
+    p.string("--platform=")?
+    let name = word_until(mut p, "the platform for the FROM image") { c => c == ' ' }?
+    required_gap(mut p)?
+    .Some(name)
+}
+
+priv fn registry(mut p: Parser) -> Option<str> {
+    let domain = reference_part(mut p, "a domain name", ['.'])?
+    p.char('.')?
+    let rest = reference_part(mut p, "a TLD", ['/'])?
+    p.char('/')?
+    .Some("$domain.$rest")
+}
+
+/// Like `word_until`, but `${...}` is taken whole: a `:` or `@` in it belongs to the
+/// expansion.
+priv fn reference_part(mut p: Parser, name: str, stops: [u32]) -> Option<str> {
+    p.label(name) { p =>
+        let out = reference_piece(mut p, name, stops)?
+        p.extend(mut out) { p, out =>
+            out.push(reference_piece(mut p, name, stops)?)
+            .Some(())
+        }?
+        .Some(out)
+    }
+}
+
+priv fn among(c: u32, some: [u32]) -> bool {
+    for x in some { if x == c { return true } }
+    false
+}
+
+priv fn reference_piece(mut p: Parser, name: str, stops: [u32]) -> Option<str> {
+    p.either(expansion, { p => reference_word(mut p, name, stops) })
+}
+
+priv fn reference_word(mut p: Parser, name: str, stops: [u32]) -> Option<str> {
+    word_until(mut p, name) { c => c == '$' || among(c, stops) }
+}
+
+/// `$`, and the balanced `{...}` after it if there is one. White space ends an
+/// unbalanced one.
+priv fn expansion(mut p: Parser) -> Option<str> {
+    p.char('$')?
+    if p.optional({ p => p.char('{') })? is .None { return .Some("$$") }
+    let out = "$${"
+    let depth: u64 = 1
+    while depth > 0 {
+        out.push(p.take_while("") { c => c != '{' && c != '}' && c != ' ' && c != '\t' && c != '\n' })
+        let brace = p.optional { p =>
+            p.either({ p => p.char('{') }, { p => p.char('}') })
+        }?
+        let .Some(c) = brace else { return .Some(out) }
+        std.text.push_scalar(mut out, c)
+        if c == '{' { depth += 1 } else { depth -= 1 }
+    }
+    .Some(out)
+}

@@ -1,0 +1,109 @@
+namespace dockerfile
+
+test "any text gives a tree or an error inside it" {
+    verify.property(seed: 11, trials: 6000) { mut t =>
+        let pieces = ["FROM ", "RUN ", "COPY ", "ADD ", "ENV ", "ARG ", "LABEL ", "EXPOSE ", "USER ", "WORKDIR ", "VOLUME ",
+            "CMD ", "ENTRYPOINT ", "SHELL ", "STOPSIGNAL ", "HEALTHCHECK ", "ONBUILD ", "MAINTAINER ", "a", "a=b", "80/tcp",
+            "1-2", " ", "\t", "\n", "\r\n", "\\\n", "\\", "`", "# escape=`\n", "# x\n", "\"", "'", "[", "]", ",", "<<E", "<<-\"E\"",
+            "\nE\n", "--mount=type=", "cache,", "target=/x ", "--from=", "--chown=", "$$", "$${", "}", ":", "@", " AS ", "é", "\0"]
+        let text = ""
+        for _ in 0..t.pick(20) { text.push(pieces[t.pick(pieces.len())]) }
+        let source = decode(std.bytes.of_str(text))
+        let lines: u64 = 1
+        for c in source { if c == '\n' { lines += 1 } }
+        match parse(move source, "Dockerfile") {
+            .Ok(tree) => tree.all({ p => p.line >= 1 && p.line <= lines })
+            .Err(error) => error.line >= 1 && error.line <= lines && error.column >= 1 && !error.message.is_empty()
+        }
+    }
+}
+
+test "shorter ways through the parser lead to the same tree and error" {
+    // It takes them without `explain`, and explains a failure without starting at the top.
+    let pieces = ["FROM a\n", "RUN ", "COPY ", "ADD ", "ENV ", "ARG ", "LABEL ", "EXPOSE ", "CMD ", "ONBUILD ", "HEALTHCHECK ",
+        "ſHELL ", "run ", "uſer ", "MAINTAINER", "E", "# escape=`\n", "# escape=<\n", "# escape= \n", "# escape=e\n", "# escape=\\x0a\n",
+        "# syntax=x\n", "# x\n", "\n", "\n", "\n", "\\\n", "\\ \n  ", "`\n", "\\", "\\\\", "`", "<", "<<", "<<<", "<<E", "<<-E\n",
+        "<<E\n", "<<'E' >x\n", "<<\"E\"\n", "\nE", "\nE\n", "\nEX\n", "E\n", " ", " ", "\t", "a", "b", "a=b", "a=", "é", "😀",
+        "\r", "\"", "\"", "'", "\\\"", "\\&", "\\n", "\\x41", "\\DEL", "[", "]", ",", "[\"a\", \"b\"]", "--",
+        "--from=", "--chown=x ", "--link ", "--link=true ", "--link=x", "--unpack ", "--parents", "--keep-git-dir ", "--exclude=* ",
+        "--checksum=1 ", "--interval=1.5s ", "--retries=3 ", "--x=y ", "--mount=type=cache,", "target=/x ", "dst=\"x\",", "ro", "RW=true",
+        "readonly", "id=1,", "--network=none ", "--security=sandbox ", "$$x", "$${x:-a}", "$${", "}", ":", "@", " AS ", "/", ".", "-", "80",
+        "1-2/tcp", "/udp ", "=", "#", "NONE", "a long word with ümläüts, 日本語 and more text after them"]
+    verify.property(seed: 13, trials: 12000) { mut t =>
+        let text = ""
+        for _ in 0..t.pick(16) { text.push(pieces[t.pick(pieces.len())]) }
+        same_ways(text)
+    }
+}
+
+test "a heredoc is found wherever it starts on the logical line" {
+    for text in ["RUN a <<E\nx\nE\n", "RUN a \\\n b <<E\nx\nE\n", "RUN a \\ \n# c <<F\n\n  # d\n b<<E\nx\nE\n", "RUN a < b \\c <<E\nx\nE\n",
+        "# escape=<\nRUN a <\n b << <<E\nx\nE\n", "# escape=`\nCMD a \\ `\n b <<E\nx\nE\n", "RUN a # b \\\n<<E\nEX\nE\n"] {
+        assert same_ways(text)
+    }
+    for text in ["RUN a \\\n b <<E\nx\nE\n", "RUN a \\ \n# c <<F\n\n  # d\n b<<E\nx\nE\n", "# escape=`\nRUN a `\n b <<E\nx\nE\n"] {
+        let tree = parse(decode(std.bytes.of_str(text)), "x")
+        assert tree is .Ok(_)
+        if tree is .Ok(lines) { assert lines[lines.len() - 1].instruction == .Run(Run { args: .Text("a  b") }) }
+    }
+}
+
+/// Whether a text gives the same tree or error with `explain` from the top as without.
+priv fn same_ways(text: str) -> bool {
+    let source = decode(std.bytes.of_str(text))
+    let quick = Parser.new(source.clone(), find_escape(source))
+    let thorough = Parser.new(source.clone(), find_escape(source))
+    thorough.explain = true
+    let tree = document(mut thorough)
+    if document(mut quick) != tree { return false }
+    match parse(move source, "x") {
+        .Ok(parsed) => tree == .Some(parsed)
+        .Err(error) => tree is .None && error == explain_failure(thorough, "x")
+    }
+}
+
+test "any bytes are text" {
+    verify.property(seed: 12, trials: 6000) { mut t =>
+        let special: Vec<u8> = [0, 10, 13, 32, 65, 0x80, 0xbb, 0xbf, 0xc3, 0xd8, 0xdc, 0xe2, 0xed, 0xef, 0xf0, 0xf4, 0xfe, 0xff]
+        let bytes: Vec<u8> = []
+        for _ in 0..t.pick(16) { bytes.push(special[t.pick(special.len())]) }
+        decode(bytes).all({ c => c <= 0x10ffff && !(c >= 0xd800 && c < 0xe000) })
+    }
+}
+
+test "long texts come out as they are" {
+    verify.property(seed: 14, trials: 2000) { mut t =>
+        let pieces = ["a", "0123456789", "a line of thirty-two characters\n", "é", "日本", "😀", "\n", "\t"]
+        let text = ""
+        for _ in 0..t.pick(24) { text.push(pieces[t.pick(pieces.len())]) }
+        let chars: Vec<u32> = []
+        for c: u32 in text.chars() { chars.push(c) }
+        let source = decode(std.bytes.of_str(text))
+        let from = t.pick(chars.len() + 1)
+        let to = from + t.pick(chars.len() + 1 - from)
+        let part = ""
+        for i in from..to { std.text.push_scalar(mut part, chars[i]) }
+        source == chars && decode(std.bytes.of_str(text.replace("\n", "\r\n"))) == chars
+            && Parser.new(source.clone(), '\\').text(from, to) == part
+    }
+}
+
+test "bytes that aren't text are replaced one by one" {
+    // Checked with hadolint, which shows them in its messages.
+    assert decode([0xe2, 0x82, 0x20]) == [0xfffd, 0xfffd, 0x20]
+    assert decode([0xf0, 0x98, 0x80, 0x41]) == [0xfffd, 0xfffd, 0xfffd, 0x41]
+    assert decode([0xc0, 0xaf, 0xed, 0xa0, 0x80]) == [0xfffd, 0xfffd, 0xfffd, 0xfffd, 0xfffd]
+    assert decode([0xff, 0xfe, 0x41, 0, 0, 0xd8, 0x42, 0]) == [0x41, 0xfffd, 0x42d8, 0xfffd]
+}
+
+test "ONBUILD after ONBUILD, more often than the stack could take" {
+    let many = std.text.repeat("ONBUILD ", 100_000)
+    match move parse(decode(std.bytes.of_str("FROM a\n${many}RUN x\n")), "Dockerfile") {
+        .Ok(tree) => assert tree.len() == 2
+        .Err(_) => assert false
+    }
+    match move parse(decode(std.bytes.of_str("FROM a\n$many\n")), "Dockerfile") {
+        .Ok(_) => assert false
+        .Err(error) => assert error.line == 2
+    }
+}

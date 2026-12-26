@@ -1,0 +1,91 @@
+/// What rules remember about the stages of a Dockerfile.
+namespace rules
+
+priv struct StageVariables {
+    alias: str
+    names: Vec<str>
+}
+
+/// The variables that are set where a step runs. A stage has those of the stage it's
+/// built on, and `ARG` counts for the rest of the file.
+@derive(Default)
+pub struct Variables {
+    priv stages: Vec<StageVariables> = []
+    priv args: Vec<str> = []
+}
+
+pub fn Variables.follow(mut v: Variables, instruction: dockerfile.Instruction) {
+    match instruction {
+        .From(base) => {
+            let names: Vec<str> = []
+            if v.stages.find_index({ s => s.alias == base.image.name }) is .Some(i) { names = v.stages[i].names.clone() }
+            v.stages.push(StageVariables { alias: (base.alias ?? "").clone(), names })
+        }
+        .Env(pairs) => {
+            if v.stages.is_empty() { v.stages.push(StageVariables { alias: "", names: [] }) }
+            let last = v.stages.len() - 1
+            for p in pairs { v.stages[last].names.push(p.key.clone()) }
+        }
+        .Arg { name, .. } => {
+            if v.stages.is_empty() { v.stages.push(StageVariables { alias: "", names: [] }) }
+            v.args.push(name.clone())
+        }
+        _ => ()
+    }
+}
+
+/// Whether `text` uses a variable that is set, as `$${name}`.
+pub fn Variables.used_in(v: Variables, text: str) -> bool {
+    if v.args.any({ name => text.contains("$${${name}}") }) { return true }
+    !v.stages.is_empty() && v.stages[v.stages.len() - 1].names.any { name => text.contains("$${${name}}") }
+}
+
+/// Something that holds for a stage from some step on, and for the stages built on
+/// it.
+@derive(Default)
+pub struct StageMark {
+    /// The alias of the current stage or else its image. Empty before the first.
+    priv current: str = ""
+    /// The names of the stages it holds for.
+    priv marked: Vec<str> = []
+}
+
+pub fn StageMark.enter(mut m: StageMark, base: dockerfile.BaseImage) {
+    let inherited = m.marked.contains(base.image.name)
+    m.current = (base.alias ?? base.image.name).clone()
+    // An earlier stage may have had the same name.
+    let current = m.current.clone()
+    if inherited { m.mark() } else { m.marked.retain { name => name != current } }
+}
+
+pub fn StageMark.mark(mut m: StageMark) {
+    if !m.holds() { m.marked.push(m.current.clone()) }
+}
+
+pub fn StageMark.holds(m: StageMark) -> bool { m.marked.contains(m.current) }
+
+/// A finding for each step that is `bad`, but only in the last stage and in stages
+/// that others are built on.
+pub fn Problem.where_it_matters(p: Problem, steps: Vec<Step>, bad: Step -> bool from { bad }) -> Vec<Finding> {
+    // Steps before the first `FROM` count as a stage from scratch.
+    let current = dockerfile.BaseImage { image: dockerfile.Image { name: "scratch" } }
+    let images: Vec<str> = []
+    let found: Vec<(u64, dockerfile.BaseImage)> = []
+    for s in steps {
+        if s.instruction is .From(base) {
+            images.push(base.image.name.clone())
+            current = base.clone()
+        }
+        if bad(s) { found.push((s.line, current.clone())) }
+    }
+    [p.at(f.0) for f in found if f.1 == current || (f.1.alias is .Some(alias) && images.contains(alias))]
+}
+
+/// A finding for each of the lines, however often a line is in `lines`. Two stages can
+/// begin on one line (`FROM a FROM b`), and hadolint has one finding for them.
+pub fn Problem.once_per_line(p: Problem, lines: Vec<u64>) -> Vec<Finding> {
+    let sorted = lines.clone()
+    sorted.sort()
+    sorted.dedup()
+    [p.at(line) for line in sorted]
+}

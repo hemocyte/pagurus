@@ -1,0 +1,164 @@
+/// The `SC` rules, which are ShellCheck's. Limulus checks every script.
+namespace rules
+
+/// How a stage runs its scripts.
+priv struct Shell {
+    command: str
+    /// Sorted, without duplicates.
+    variables: Vec<str>
+}
+
+priv struct ShellStage {
+    alias: Option<str>
+    shell: Shell
+}
+
+priv struct Shells {
+    /// What a stage starts with.
+    initial: Shell
+    /// The last one is the current stage. Instructions before the first `FROM` are in
+    /// one without a name.
+    stages: Vec<ShellStage>
+    /// Whether anything has set the shell of a stage or started one.
+    started: bool = false
+}
+
+priv fn default_shell() -> Shell {
+    Shell {
+        command: "/bin/sh -c",
+        variables: [
+            "FTP_PROXY", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "ftp_proxy", "http_proxy", "https_proxy", "no_proxy",
+        ],
+    }
+}
+
+priv fn Shells.new() -> Shells {
+    Shells { initial: default_shell(), stages: [ShellStage { alias: .None, shell: default_shell() }] }
+}
+
+priv fn Shells.enter(mut s: Shells, base: dockerfile.BaseImage) {
+    let image = Option<str>.Some(base.image.name.clone())
+    let shell = match s.stages.find_index({ stage => stage.alias == image }) {
+        .Some(i) => s.stages[i].shell.clone()
+        .None => s.initial.clone()
+    }
+    s.stages.push(ShellStage { alias: base.alias.clone(), shell })
+    s.started = true
+}
+
+priv fn Shells.use(mut s: Shells, command: view str) {
+    let last = s.stages.len() - 1
+    s.stages[last].shell.command = command.to_owned()
+    s.started = true
+}
+
+priv fn Shells.add_variable(mut s: Shells, name: str) {
+    s.stages[s.stages.len() - 1].shell.add_variable(name)
+    s.started = true
+}
+
+priv fn Shell.add_variable(mut s: Shell, name: str) {
+    let at: u64 = 0
+    let end = s.variables.len()
+    while at < end {
+        let middle = at + (end - at) / 2
+        if s.variables[middle] < name { at = middle + 1 } else { end = middle }
+    }
+    if at < s.variables.len() && s.variables[at] == name { return }
+    s.variables.insert(at, name.clone()) ?? ()
+}
+
+/// A script to check.
+@derive(Eq, Show)
+pub struct ShellScript {
+    /// The line of its instruction.
+    line: u64
+    /// What a shebang would name, such as `/bin/bash`. It decides the dialect.
+    shell: str
+    /// The script after the variables that it can count on.
+    text: str
+}
+
+/// How much there is to check, in bytes.
+pub fn ShellScript.size(s: ShellScript) -> u64 { s.text.len() }
+
+/// Unknown shells, and files that can't be read, which a Dockerfile can't help.
+priv const EXCLUDED: [u32; 3] = [2187, 1090, 1091]
+
+priv fn scripts_in(steps: Vec<Step>) -> Vec<ShellScript> {
+    let shells = Shells.new()
+    let out: Vec<ShellScript> = []
+    for s in steps {
+        match s.instruction {
+            .From(base) => shells.enter(base)
+            .Arg { name, .. } => shells.add_variable(name)
+            .Env(pairs) => {
+                for p in pairs { shells.add_variable(p.key) }
+            }
+            .Shell(_) => shells.use(script_of(s.instruction))
+            .Comment(text) => {
+                if shell_pragma(text) is .Some(command) {
+                    // Before the first stage it's for all of them.
+                    if !shells.started { shells.initial.command = command.clone() }
+                    shells.use(command)
+                }
+            }
+            .Run(run) => {
+                let .Text(text) = run.args else { continue }
+                let .Some(script) = script_for(s.line, text, shells.stages[shells.stages.len() - 1].shell) else { continue }
+                out.push(script)
+            }
+            _ => ()
+        }
+    }
+    out
+}
+
+/// What to check for a script, or `.None` if ShellCheck doesn't know its language.
+priv fn script_for(line: u64, text: str, shell: Shell) -> Option<ShellScript> {
+    let command = heredoc_dialect(text) ?? shell.command
+    if NON_POSIX_SHELLS.any({ name => command.contains(name) }) || has_unknown_shebang(text) { return .None }
+    let program = words(command)
+    let script = std.text.with_capacity(text.len() + 24 * shell.variables.len())
+    for name in shell.variables {
+        script.push("export ")
+        script.push(name)
+        script.push("=1\n")
+    }
+    script.push(text)
+    .Some(ShellScript { line, shell: if program.is_empty() { "" } else { program[0].clone() }, text: script })
+}
+
+priv fn has_unknown_shebang(text: str) -> bool {
+    if !text.starts_with("#!") { return false }
+    for known in ["#!/bin/sh", "#!/bin/bash", "#!/bin/ksh", "#!/usr/bin/env sh", "#!/usr/bin/env bash", "#!/usr/bin/env ksh"] {
+        if text.starts_with(known) { return false }
+    }
+    true
+}
+
+/// The scripts of a Dockerfile. Those of `ONBUILD` come after the others.
+priv fn scripts_of(d: Dockerfile) -> Vec<ShellScript> {
+    let scripts = scripts_in(d.steps)
+    scripts.append_move(scripts_in(d.triggers))
+    scripts
+}
+
+/// What to report about a script. hadolint keeps one finding for each, the last.
+pub fn ShellScript.check(s: ShellScript) -> Option<Finding> {
+    let options = limulus.Options { excluded: EXCLUDED.to_vec() }
+    let found = provide { limulus.ScriptFiles.Absent } { limulus.check("#!${s.shell}\n${s.text}", options) }
+    if found.is_empty() { return .None }
+    let last = found[found.len() - 1]
+    .Some(Finding {
+        code: "SC${last.code}",
+        severity: match last.severity {
+            .Error => .Error
+            .Warning => .Warning
+            .Info => .Info
+            .Style => .Style
+        },
+        message: last.message.clone(),
+        line: s.line,
+    })
+}

@@ -1,0 +1,52 @@
+// Converted by scripts/port-tests from DL4001Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL4001: warns when using both wget and curl" {
+    check_catches("DL4001", lines(["FROM node as foo", "RUN wget my.xyz", "RUN curl localhost"]))
+}
+
+test "DL4001: warns when using both wget and curl in same instruction" {
+    check_catches("DL4001", lines(["FROM node as foo", "RUN wget my.xyz && curl localhost"]))
+}
+
+test "DL4001: does not warn when using only wget" {
+    check_catches_not("DL4001", lines(["FROM node as foo", "RUN wget my.xyz"]))
+}
+
+test "DL4001: does not warn when using both curl and wget in different stages" {
+    check_catches_not("DL4001", lines([
+        "FROM node as foo",
+        "RUN wget my.xyz",
+        "FROM scratch",
+        "RUN curl localhost",
+    ]))
+}
+
+test "DL4001: does not warns when using both, on a single stage" {
+    check_catches("DL4001", lines([
+        "FROM node as foo",
+        "RUN wget my.xyz",
+        "RUN curl localhost",
+        "FROM scratch",
+        "RUN curl localhost",
+    ]))
+}
+
+test "DL4001: only warns on the relevant RUN instruction" {
+    check_count(Settings {}, 1, "DL4001", lines([
+        "FROM node as foo",
+        "RUN wget my.xyz",
+        "RUN curl my.xyz",
+        "RUN echo hello",
+    ]))
+}
+
+test "DL4001: only warns on many relevant RUN instructions" {
+    check_count(Settings {}, 2, "DL4001", lines([
+        "FROM node as foo",
+        "RUN wget my.xyz",
+        "RUN curl my.xyz",
+        "RUN echo hello",
+        "RUN wget foo.com",
+    ]))
+}

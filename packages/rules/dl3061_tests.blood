@@ -1,0 +1,26 @@
+// Converted by scripts/port-tests from DL3061Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3061: warn: label before from" {
+    check_catches("DL3061", "LABEL foo=bar\nFROM foo")
+    check_on_build_catches("DL3061", "LABEL foo=bar\nFROM foo")
+}
+
+test "DL3061: don't warn: from before label" {
+    check_catches_not("DL3061", "FROM foo\nLABEL foo=bar")
+    check_on_build_catches_not("DL3061", "FROM foo\nLABEL foo=bar")
+}
+
+test "DL3061: don't warn: ARG then FROM then LABEL" {
+    check_catches_not("DL3061", "ARG A=B\nFROM foo\nLABEL foo=bar")
+    check_on_build_catches_not("DL3061", "ARG A=B\nFROM foo\nLABEL foo=bar")
+}
+
+test "DL3061: don't warn: pragma before FROM" {
+    check_catches_not("DL3061", "# syntax = docker/dockerfile:1.0-experimental\nFROM node:16-alpine3.13")
+    check_on_build_catches_not("DL3061", "# syntax = docker/dockerfile:1.0-experimental\nFROM node:16-alpine3.13")
+}
+
+test "DL3061: don't warn: FROM then ARG then RUN" {
+    check_catches_not("DL3061", "FROM foo\nARG A=B\nRUN echo bla")
+}

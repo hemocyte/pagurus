@@ -1,0 +1,99 @@
+/// Character escapes as Haskell reads them. language-docker reads quoted strings
+/// with Haskell's own lexer, so `"\n"`, `"\x41"` and `"\DEL"` are all escapes.
+namespace dockerfile
+
+/// ASCII control characters by the names Haskell gives them, longest first where
+/// one name starts another.
+const NAMES: [(str, u32); 34] = [
+    ("SOH", 1), ("SO", 14), ("NUL", 0), ("STX", 2), ("ETX", 3), ("EOT", 4), ("ENQ", 5),
+    ("ACK", 6), ("BEL", 7), ("BS", 8), ("HT", 9), ("LF", 10), ("VT", 11), ("FF", 12),
+    ("CR", 13), ("SI", 15), ("DLE", 16), ("DC1", 17), ("DC2", 18), ("DC3", 19), ("DC4", 20),
+    ("NAK", 21), ("SYN", 22), ("ETB", 23), ("CAN", 24), ("EM", 25), ("SUB", 26), ("ESC", 27),
+    ("FS", 28), ("GS", 29), ("RS", 30), ("US", 31), ("SP", 32), ("DEL", 127),
+]
+
+/// The character an escape stands for and where the source continues after it.
+@derive(Copy)
+priv struct Decoded {
+    char: u32
+    next: u64
+}
+
+priv fn digit_value(c: u32) -> u32 {
+    if c >= '0' && c <= '9' { return c - '0' }
+    if c >= 'a' && c <= 'f' { return c - 'a' + 10 }
+    if c >= 'A' && c <= 'F' { return c - 'A' + 10 }
+    99
+}
+
+priv fn number(s: [u32], from: u64, base: u32) -> Option<Decoded> {
+    let n: u32 = 0
+    let i = from
+    while i < s.len() && digit_value(s[i]) < base {
+        n = n * base + digit_value(s[i])
+        if n > 0x10ffff { n = 0x110000 / base + 0x110000 }
+        i += 1
+    }
+    if i == from || n > 0x10ffff { return .None }
+    .Some(Decoded { char: n, next: i })
+}
+
+/// Decodes the escape after a backslash at `s[from - 1]`.
+priv fn after_backslash(s: [u32], from: u64) -> Option<Decoded> {
+    if from >= s.len() { return .None }
+    let c = s[from]
+    let simple: Option<u32> = match c {
+        'a' => .Some(7)
+        'b' => .Some(8)
+        'f' => .Some(12)
+        'n' => .Some(10)
+        'r' => .Some(13)
+        't' => .Some(9)
+        'v' => .Some(11)
+        '\\' | '"' | '\'' => .Some(c)
+        _ => .None
+    }
+    if simple is .Some(char) { return .Some(Decoded { char, next: from + 1 }) }
+    if c >= '0' && c <= '9' { return number(s, from, 10) }
+    if c == 'o' || c == 'O' { return number(s, from + 1, 8) }
+    if c == 'x' || c == 'X' { return number(s, from + 1, 16) }
+    if c == '^' {
+        if from + 1 < s.len() && s[from + 1] >= '@' && s[from + 1] <= '_' {
+            return .Some(Decoded { char: s[from + 1] - '@', next: from + 2 })
+        }
+        return .None
+    }
+    for entry in NAMES {
+        let i = from
+        let same = true
+        for n: u32 in entry.0.chars() {
+            if i >= s.len() || s[i] != n { same = false }
+            i += 1
+        }
+        if same { return .Some(Decoded { char: entry.1, next: i }) }
+    }
+    .None
+}
+
+/// One character, or an escape for one. Like the original it looks at no more than
+/// ten characters.
+pub fn literal_char(mut p: Parser) -> Option<u32> {
+    p.label("literal character") { p =>
+        if p.at_end() { return p.unexpected<u32>() }
+        let limit = std.num.min(p.pos + 10, p.source.len())
+        let s = p.source.view_of()[p.pos..limit]
+        let backslash: u32 = '\\'
+        let decoded: Option<Decoded> = if s[0] == backslash {
+            after_backslash(s, 1)
+        } else {
+            .Some(Decoded { char: s[0], next: 1 })
+        }
+        let .Some(d) = decoded else { return p.unexpected<u32>() }
+        let next = d.next
+        // `\&` is an empty escape and disappears with the character before it.
+        while next + 1 < s.len() && s[next] == backslash && s[next + 1] == '&' { next += 2 }
+        p.pos += next
+        if p.explain { p.hints = [] }
+        .Some(d.char)
+    }
+}

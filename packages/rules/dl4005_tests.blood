@@ -1,0 +1,17 @@
+// Converted by scripts/port-tests from DL4005Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL4005: RUN ln" {
+    check_catches("DL4005", "RUN ln -sfv /bin/bash /bin/sh")
+    check_on_build_catches("DL4005", "RUN ln -sfv /bin/bash /bin/sh")
+}
+
+test "DL4005: RUN ln with unrelated symlinks" {
+    check_catches_not("DL4005", "RUN ln -sf /bin/true /sbin/initctl")
+    check_on_build_catches_not("DL4005", "RUN ln -sf /bin/true /sbin/initctl")
+}
+
+test "DL4005: RUN ln with multiple acceptable commands" {
+    check_catches_not("DL4005", "RUN ln -s foo bar && unrelated && something_with /bin/sh")
+    check_on_build_catches_not("DL4005", "RUN ln -s foo bar && unrelated && something_with /bin/sh")
+}

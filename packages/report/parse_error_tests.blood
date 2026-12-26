@@ -1,0 +1,19 @@
+// ParseErrorSpec.hs of hadolint, converted by hand.
+namespace report
+
+priv fn refused(text: str) -> Checked {
+    let parsed = dockerfile.parse(dockerfile.decode(std.bytes.of_str(text)), "<string>")
+    let error: Option<dockerfile.ParseError> = if parsed is .Err(e) { .Some(e.clone()) } else { .None }
+    assert error is .Some(_)
+    Checked { file: "<string>", source: "<string>", error }
+}
+
+test "ParseError: display error after line pos" {
+    assert render(.Tty, [refused("FOM debian:jessie")], options(true))
+        == "<string>:1:1 unexpected 'F' expecting '#', ADD, ARG, CMD, COPY, ENTRYPOINT, ENV, EXPOSE, FROM, HEALTHCHECK, LABEL, MAINTAINER, ONBUILD, RUN, SHELL, STOPSIGNAL, USER, VOLUME, WORKDIR, a pragma, end of input, or whitespaces \n"
+}
+
+test "ParseError: display just the error message" {
+    let error = refused("RUNNN").error
+    assert error is .Some(e) && error_text(e) == "missing whitespace"
+}

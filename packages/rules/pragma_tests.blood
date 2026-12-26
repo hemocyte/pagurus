@@ -1,0 +1,103 @@
+// Converted by scripts/port-tests from PragmaSpec.hs of hadolint. Don't edit.
+namespace rules
+
+test "Pragma: ignores single rule" {
+    check_catches_not("DL3002", lines(["FROM ubuntu", "# hadolint ignore=DL3002", "USER root"]))
+}
+
+test "Pragma: ignores only the given rule" {
+    check_catches("DL3002", lines(["FROM scratch", "# hadolint ignore=DL3001", "USER root"]))
+}
+
+test "Pragma: ignores only the given rule, when multiple passed" {
+    check_catches_not("DL3002", lines(["FROM scratch", "# hadolint ignore=DL3001,DL3002", "USER root"]))
+}
+
+test "Pragma: ignores the rule only if directly above the instruction" {
+    check_catches("DL3002", lines(["# hadolint ignore=DL3001,DL3002", "FROM ubuntu", "USER root"]))
+}
+
+test "Pragma: won't ignore the rule if passed invalid rule names" {
+    check_catches("DL3002", lines(["FROM scratch", "# hadolint ignore=crazy,DL3002", "USER root"]))
+}
+
+test "Pragma: ignores multiple rules correctly, even with some extra whitespace" {
+    check_catches_not("DL3023", lines([
+        "FROM node as foo",
+        "# hadolint ignore=DL3023, DL3021",
+        "COPY --from=foo bar baz .",
+    ]))
+    check_catches_not("DL3021", lines([
+        "FROM node as foo",
+        "# hadolint ignore=DL3023, DL3021",
+        "COPY --from=foo bar baz .",
+    ]))
+}
+
+test "Pragma: ignore single rule" {
+    check_catches_not("DL3011", lines(["# hadolint stage ignore=DL3011", "FROM ubuntu", "EXPOSE 80000"]))
+}
+
+test "Pragma: stage ignore rule, but catch it in different stage 1" {
+    check_catches("DL3011", lines([
+        "# hadolint stage ignore=DL3011",
+        "FROM ubuntu",
+        "EXPOSE 80000",
+        "FROM ubuntu",
+        "EXPOSE 80000",
+    ]))
+}
+
+test "Pragma: stage ignore rule, but catch it in different stage 2" {
+    check_catches("DL3011", lines([
+        "FROM ubuntu",
+        "EXPOSE 80000",
+        "# hadolint stage ignore=DL3011",
+        "FROM ubuntu",
+        "EXPOSE 80000",
+    ]))
+}
+
+test "Pragma: ignore multiple rules" {
+    check_catches_not("DL3012", lines([
+        "# hadolint stage ignore=DL3011,DL3002",
+        "FROM ubuntu",
+        "USER root",
+        "EXPOSE 80000",
+    ]))
+    check_catches_not("DL3011", lines([
+        "# hadolint stage ignore=DL3011,DL3002",
+        "FROM ubuntu",
+        "USER root",
+        "EXPOSE 80000",
+    ]))
+}
+
+test "Pragma: ignores single rule (2)" {
+    check_catches_not("DL3002", lines(["# hadolint global ignore=DL3002", "FROM ubuntu", "USER root"]))
+}
+
+test "Pragma: ignores multiple rules correctly, even with some extra whitespace (2)" {
+    check_catches_not("DL3023", lines([
+        "# hadolint global ignore = DL3023 , DL3021",
+        "FROM node as foo",
+        "COPY --from=foo bar baz .",
+    ]))
+    check_catches_not("DL3021", lines([
+        "# hadolint global ignore = DL3023 , DL3021",
+        "FROM node as foo",
+        "COPY --from=foo bar baz .",
+    ]))
+}
+
+test "Pragma: pragma followed just by space" {
+    check_catches_not("DL3002", lines(["FROM ubuntu", "# hadolint ignore=DL3002 ", "USER root"]))
+}
+
+test "Pragma: ingore pragma with comment" {
+    check_catches_not("DL3002", lines(["FROM ubuntu", "# hadolint ignore=DL3002 # foobar", "USER root"]))
+}
+
+test "Pragma: shell pragma with comment" {
+    check_catches_not("DL1001", lines(["# hadolint shell=powershell # foobar", "FROM ubuntu"]))
+}

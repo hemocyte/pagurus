@@ -1,0 +1,34 @@
+/// DL3064: secrets in `ARG` and `ENV`.
+namespace rules
+
+priv const SECRETS: [str; 5] =
+    ["APPLICATION_KEY", "AWS_ACCESS_KEY_ID", "CI_DEPLOY_USER", "DOCKER_EMAIL", "HEROKU_API_USER"]
+
+/// The other names that hadolint lists have one of these in them.
+priv const SECRET_PARTS: [str; 8] =
+    ["api_key", "client_key", "password", "private_key", "privatekey", "secret", "token", "username"]
+
+pub fn dl3064(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3064",
+        severity: .Warning,
+        message: "Potentially sensitive data should not be used in the `ARG` or `ENV` commands",
+    }
+    d.both { steps =>
+        problem.where_step(steps) { s =>
+            match s.instruction {
+                .Arg { name, .. } => is_sensitive(name)
+                .Env(pairs) => pairs.any { p => is_sensitive(p.key) }
+                _ => false
+            }
+        }
+    }
+}
+
+priv fn is_sensitive(name: str) -> bool {
+    let upper = name.upper()
+    // A name like this is for the path of a secret.
+    if upper.ends_with("_FILE") { return false }
+    let lower = name.lower()
+    is_any_of(upper, SECRETS) || SECRET_PARTS.any { p => lower.contains(p) }
+}

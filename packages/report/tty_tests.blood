@@ -1,0 +1,22 @@
+// Converted by scripts/port-tests from TTYSpec.hs of hadolint. Don't edit.
+namespace report
+
+test "TTY: print empty results" {
+    assert text_of(.Tty, [], true) == ""
+}
+
+test "TTY: print some result: no colors" {
+    assert text_of(.Tty, [rules.Finding { code: "DL2001", severity: .Info, message: "test", line: 1 }], true) == "<string>:1 DL2001 info: test\n"
+}
+
+test "TTY: print some result: with colors" {
+    assert text_of(.Tty, [rules.Finding { code: "DL2001", severity: .Info, message: "test", line: 1 }], false) == "<string>:1 DL2001 \u{1b}[92minfo\u{1b}[0m: test\n"
+}
+
+test "TTY: print multiple results: no colors" {
+    assert text_of(.Tty, [rules.Finding { code: "DL2001", severity: .Info, message: "test", line: 1 }, rules.Finding { code: "DL2002", severity: .Warning, message: "foo", line: 3 }], true) == "<string>:1 DL2001 info: test\n<string>:3 DL2002 warning: foo\n"
+}
+
+test "TTY: print multiple results: with colors" {
+    assert text_of(.Tty, [rules.Finding { code: "DL2001", severity: .Info, message: "test", line: 1 }, rules.Finding { code: "DL2002", severity: .Warning, message: "foo", line: 3 }], false) == "<string>:1 DL2001 \u{1b}[92minfo\u{1b}[0m: test\n<string>:3 DL2002 \u{1b}[1m\u{1b}[93mwarning\u{1b}[0m: foo\n"
+}

@@ -1,0 +1,22 @@
+// Converted by scripts/port-tests from DL3015Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3015: apt-get install recommends" {
+    check_catches_not("DL3015", "RUN apt-get install --no-install-recommends python")
+    check_on_build_catches_not("DL3015", "RUN apt-get install --no-install-recommends python")
+}
+
+test "DL3015: apt-get no install recommends" {
+    check_catches("DL3015", "RUN apt-get install python")
+    check_on_build_catches("DL3015", "RUN apt-get install python")
+}
+
+test "DL3015: apt-get no install recommends (2)" {
+    check_catches("DL3015", "RUN apt-get -y install python")
+    check_on_build_catches("DL3015", "RUN apt-get -y install python")
+}
+
+test "DL3015: apt-get no install recommends via option" {
+    check_catches_not("DL3015", "RUN apt-get -o APT::Install-Recommends=false install python")
+    check_on_build_catches_not("DL3015", "RUN apt-get -o APT::Install-Recommends=false install python")
+}

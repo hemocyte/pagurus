@@ -1,0 +1,10 @@
+/// DL3029: `FROM --platform` with a fixed platform.
+namespace rules
+
+pub fn dl3029(d: Dockerfile) -> Vec<Finding> {
+    Problem { code: "DL3029", severity: .Warning, message: "Do not use --platform flag with FROM" }
+        .where_step(d.steps) { s =>
+            s.instruction is .From(base) && base.platform is .Some(p) && !p.contains("BUILDPLATFORM")
+                && !p.contains("TARGETPLATFORM")
+        }
+}

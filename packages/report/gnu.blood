@@ -1,0 +1,15 @@
+/// The format of GNU programs, which editors understand.
+namespace report
+
+pub fn gnu(files: Vec<Checked>) -> str {
+    let out = ""
+    for c in files {
+        if c.error is .Some(e) {
+            out.push("hadolint:${c.source}:${e.line}:${e.column}: ${e.message.replace("\n", " ")}\n")
+        }
+        for f in c.findings {
+            out.push("hadolint:${c.file}:${f.line}: ${f.code} ${severity_text(f.severity)}: ${f.message}\n")
+        }
+    }
+    out
+}

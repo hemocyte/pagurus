@@ -1,0 +1,44 @@
+/// DL3016: `npm install` without versions.
+namespace rules
+
+pub fn dl3016(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3016",
+        severity: .Warning,
+        message: "Pin versions in npm. Instead of `npm install <package>` use `npm install <package>@<version>`",
+    }
+    d.both_with(["npm"]) { steps => problem.where_command(steps, forgets_npm_version) }
+}
+
+priv fn forgets_npm_version(c: Command) -> bool {
+    if !c.runs(["npm"], ["install"]) { return false }
+    let args = c.without_values(["loglevel", "registry"]).plain_args()
+    if args.is_empty() || args[0] != "install" { return false }
+    let named = false
+    for arg in args {
+        if arg != "install" { named = true }
+        if named && !is_pinned_npm_package(arg) { return true }
+    }
+    false
+}
+
+/// Git URLs need a commit. Archives and folders have no version to pin.
+priv fn is_pinned_npm_package(package: str) -> bool {
+    for p in ["git://", "git+ssh://", "git+http://", "git+https://"] {
+        if package.starts_with(p) { return package.contains("#") }
+    }
+    for s in [".tar", ".tar.gz", ".tgz"] {
+        if package.ends_with(s) { return true }
+    }
+    for p in ["/", "./", "../", "~/"] {
+        if package.starts_with(p) { return true }
+    }
+    if !package.starts_with("@") { return package.contains("@") }
+    // A scope ends at a slash, and in hadolint also at a dot or dash.
+    let scope: u64 = 0
+    for c: u32 in package.chars() {
+        if c <= '/' { break }
+        scope += std.text.from_scalar(c).len()
+    }
+    package[scope..].contains("@")
+}

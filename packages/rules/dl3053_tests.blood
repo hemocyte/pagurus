@@ -1,0 +1,17 @@
+// Converted by scripts/port-tests from DL3053Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3053: not ok with label not containing RFC3339 date" {
+    check_catches_with(Settings { label_schema: [Label { name: "datelabel", kind: .Rfc3339 }] }, "DL3053", "LABEL datelabel=\"not-date\"")
+    check_on_build_catches_with(Settings { label_schema: [Label { name: "datelabel", kind: .Rfc3339 }] }, "DL3053", "LABEL datelabel=\"not-date\"")
+}
+
+test "DL3053: ok with label containing RFC3339 date" {
+    check_catches_not_with(Settings { label_schema: [Label { name: "datelabel", kind: .Rfc3339 }] }, "DL3053", "LABEL datelabel=\"2021-03-10T10:26:33.564595127+01:00\"")
+    check_on_build_catches_not_with(Settings { label_schema: [Label { name: "datelabel", kind: .Rfc3339 }] }, "DL3053", "LABEL datelabel=\"2021-03-10T10:26:33.564595127+01:00\"")
+}
+
+test "DL3053: ok with other label not containing RFC3339 date" {
+    check_catches_not_with(Settings { label_schema: [Label { name: "datelabel", kind: .Rfc3339 }] }, "DL3053", "LABEL other=\"doo\"")
+    check_on_build_catches_not_with(Settings { label_schema: [Label { name: "datelabel", kind: .Rfc3339 }] }, "DL3053", "LABEL other=\"bar\"")
+}

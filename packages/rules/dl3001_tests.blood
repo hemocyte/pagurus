@@ -1,0 +1,12 @@
+// Converted by scripts/port-tests from DL3001Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3001: invalid cmd" {
+    check_catches("DL3001", "RUN top")
+    check_on_build_catches("DL3001", "RUN top")
+}
+
+test "DL3001: install ssh" {
+    check_catches_not("DL3001", "RUN apt-get install ssh")
+    check_on_build_catches_not("DL3001", "RUN apt-get install ssh")
+}

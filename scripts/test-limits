@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Runs Hemolint on Dockerfiles with extreme scripts and instructions, to show that it never crashes
+and always finishes. Checks each alone, and then all together, because threads have a stack of their own."""
+import os, pathlib, subprocess, sys, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+HEMOLINT = ROOT / "build/hemolint"
+MOST_SECONDS = 60
+# What opens each level, what's inside and what closes it.
+NESTED = {
+    "$( )": ("$(", "sudo ls", ")"), "( )": ("( ", "sudo ls", " )"), "{ }": ("{ ", "sudo ls", "; }"), '"$( )"': ('echo "$(', "ls", ')"'),
+    "then": ("if a; then ", "ls", "; fi"), "while": ("while a; do ", "ls", "; done"), "for": ("for i in 1 2; do ", "cd $i", "; done"),
+    "case": ("case $a in b) ", "ls", ";; esac"), "function": ("f() { ", "ls", "; }"), "${ }": ("echo ${a:-", "x", "}"),
+    "$(( ))": ("$((", "a", "))"), "arithmetic ( )": ("echo $(( (", "1", ") ))"), "backticks": ("`", "ls", "`"),
+    "only $(": ("$(", "", ""), "only (": ("( ", "", ""), "only [[ (": ("[[ ( ", "", ""),
+}
+REPEATED = {
+    "&&": ("sudo ls", " && sudo ls"), "||": ("cd $x", " || cd $x"), "|": ("sudo ls", " | sudo ls"), ";": ("cd $x", "; cd $x"),
+    "sudo": ("sudo", " sudo"), "words": ("echo", " $a"), "a word": ("echo ", "$a"), "backticks": ("echo", " `a`"),
+    "sum": ("echo $((1", "+a", "))"), "and in [[": ("[[ a", " && $a = b", " ]]"), "!": ("[[ ", "! ", "a ]]"),
+    "elif": ("if a; then b;", " elif c; then d;", " fi"),
+}
+# Around the limits of Limulus and of its parser as the rules use it, and far beyond.
+LEVELS = [50, 150, 240, 250, 260, 300, 310, 320, 600, 620, 640, 1250, 2300, 2500, 2700, 20_000]
+
+
+def dockerfiles():
+    for shell in "sh", "bash":
+        head = f'FROM debian:12\nSHELL ["/bin/{shell}", "-c"]\nRUN '
+        for name, (start, inside, end) in NESTED.items():
+            for n in LEVELS:
+                yield f"{shell}: {name} x {n}", head + start * n + inside + end * n + "\n"
+        for name, (start, more, *end) in REPEATED.items():
+            for n in LEVELS:
+                yield f"{shell}: {name} x {n}", head + start + more * n + "".join(end) + "\n"
+    for n in 5000, 100_000:
+        yield f"ONBUILD x {n}", "FROM a:1\n" + "ONBUILD " * n + "RUN x\n"
+        yield f"RUN x {n // 10}", "FROM a:1\n" + "RUN x\n" * (n // 10)
+        yield f"FROM x {n // 10}", "FROM a:1\n" * (n // 10)
+        yield f"ENV x {n}", "FROM a:1\n" + "ENV" + " a=b" * n + "\n"
+        yield f"lines x {n}", "FROM a:1\nRUN a" + " \\\n b" * n + "\n"
+        yield f"comments x {n}", "FROM a:1\n" + "# x\n" * n + "RUN x\n"
+        yield f"quotes x {n}", "FROM a:1\nCMD [" + '"a", ' * n + '"b"]\n'
+
+
+def run(paths):
+    start = time.monotonic()
+    try:
+        done = subprocess.run([HEMOLINT, "--no-color", *paths], capture_output=True, env={"PATH": ""}, timeout=MOST_SECONDS)
+        problem = "" if done.returncode in (0, 1) and b"crash" not in done.stderr else f"status {done.returncode} {done.stderr[:200]!r}"
+        return time.monotonic() - start, problem, done.stdout, done.stderr
+    except subprocess.TimeoutExpired:
+        return MOST_SECONDS, f"more than {MOST_SECONDS} s", b"", b""
+
+
+def main():
+    if "--no-build" not in sys.argv:
+        subprocess.run([ROOT / "scripts/build"], check=True, stdout=subprocess.DEVNULL)
+    names, paths = [], []
+    with tempfile.TemporaryDirectory(prefix="hemolint-") as place:
+        for i, (name, text) in enumerate(dockerfiles()):
+            names.append(name)
+            paths.append(pathlib.Path(place, str(i)))
+            paths[-1].write_text(text)
+        with ThreadPoolExecutor(os.cpu_count()) as pool:
+            alone = list(pool.map(lambda path: run([path]), paths))
+        together = run(paths)
+    wrong = [(name, problem) for name, (_, problem, _, _) in zip(names, alone) if problem]
+    if together[1]:
+        wrong.append(("all together", together[1]))
+    elif not wrong and together[2:] != (b"".join(x[2] for x in alone), b"".join(x[3] for x in alone)):
+        wrong.append(("all together", "another output than one by one"))
+    for name, problem in wrong:
+        print(f"{name}: {problem}")
+    took = sorted(((seconds, name) for name, (seconds, *_) in zip(names, alone)), reverse=True)[:4]
+    print("slowest:", ", ".join(f"{name} {seconds:.1f} s" for seconds, name in took))
+    print(f"{len(names)} extreme Dockerfiles, {len(wrong)} fail")
+    return 1 if wrong else 0
+
+
+sys.exit(main())

@@ -1,0 +1,66 @@
+/// Which commands a script has, how many hadolint counts, and what its shell and variables are.
+namespace rules
+
+priv fn names(script: Script) -> Vec<str> { [c.name.clone() for c in script.commands] }
+
+test "a command is there once and counts once more for each wrapper" {
+    let script = Script.read("a > b && c")
+    assert names(script) == ["a", "c"]
+    assert script.count == 4
+    let annotated = Script.read("a\n# shellcheck disable=SC2086\nb x")
+    assert names(annotated) == ["a", "b"]
+    // A directive is around the whole pipeline, which isn't a command.
+    assert annotated.count == 4
+}
+
+test "commands in redirections and arguments come after the command they belong to" {
+    let script = Script.read("a $(b) > $(c) 2> \"$(d > $(e))\"; f")
+    assert names(script) == ["a", "c", "d", "e", "b", "f"]
+    assert script.count == 12
+}
+
+test "a command whose name depends on a variable is left out, but not what's in it" {
+    let script = Script.read("$$a $(b) > $(c); exec; d")
+    assert names(script) == ["c", "b", "exec", "d"]
+    assert script.count == 8
+}
+
+test "a script has pipes when one is anywhere in it" {
+    assert Script.read("a \"$(b | c)\"").has_pipes
+    assert !Script.read("a || b '|'").has_pipes
+}
+
+/// The shell and the variables of each script.
+priv fn shells_of(text: str) -> Vec<str> needs { std.test.Asserts } {
+    let out: Vec<str> = []
+    for script in scripts_from(text) {
+        let names: Vec<str> = []
+        for line in script.text.split("\n") {
+            if line.starts_with("export ") && !line.contains("_PROXY=") && !line.contains("_proxy=") {
+                names.push(line[7..line.len() - 2].clone())
+            }
+        }
+        out.push("${script.shell} ${std.text.join(names, " ")}")
+    }
+    out
+}
+
+test "a script gets the variables of its stage and of the stage that one is built on" {
+    let text = "ARG a=1\nFROM x AS one\nENV c=1 b=2\nENV b=3\nRUN x\nFROM y\nARG d\nRUN x\nFROM one\nENV a=1\nRUN x"
+    assert shells_of(text) == ["/bin/sh b c", "/bin/sh d", "/bin/sh a b c"]
+}
+
+test "a shell counts for its stage, and a pragma before everything else for all stages" {
+    let first = "# hadolint shell=bash\n# hadolint shell=ksh\nFROM a\nRUN x\nSHELL [\"/bin/dash\", \"-c\"]\nRUN x\nFROM b\nRUN x"
+    assert shells_of(first) == ["bash ", "/bin/dash ", "bash "]
+    let later = "ARG a\n# hadolint shell=bash\nFROM a\nRUN x\n# hadolint shell=ksh\nRUN x"
+    assert shells_of(later) == ["/bin/sh ", "ksh "]
+}
+
+test "the variables come first in a script" {
+    let scripts = scripts_from("FROM a\nENV A=1\nRUN x\nONBUILD RUN y")
+    assert scripts.len() == 2
+    assert scripts[0].text.starts_with("export A=1\nexport FTP_PROXY=1\n")
+    assert scripts[0].text.ends_with("export no_proxy=1\nx")
+    assert scripts[1].text.ends_with("export no_proxy=1\ny")
+}

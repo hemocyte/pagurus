@@ -1,0 +1,46 @@
+/// Settings from environment variables.
+namespace config
+
+pub fn from_environment() -> Partial needs { std.sys.Env } {
+    let formats: Vec<report.Format> = []
+    for name in variable_list("HADOLINT_FORMAT") {
+        if report.Format.of_name(name) is .Some(f) { formats.push(f) }
+    }
+    let labels: Vec<rules.Label> = []
+    for text in variable_list("HADOLINT_REQUIRE_LABELS") {
+        if label_of(text) is .Some(label) { labels.push(label.clone()) }
+    }
+    let threshold: Option<rules.Severity> = .None
+    if std.sys.Env.var("HADOLINT_FAILURE_THRESHOLD") is .Some(name) { threshold = severity_of(name) }
+    Partial {
+        no_fail: switch_of("HADOLINT_NOFAIL"),
+        // Any value will do, https://no-color.org.
+        no_color: if std.sys.Env.var("NO_COLOR") is .Some(_) { .Some(true) } else { .None },
+        verbose: switch_of("HADOLINT_VERBOSE"),
+        formats,
+        error_rules: variable_list("HADOLINT_OVERRIDE_ERROR"),
+        warning_rules: variable_list("HADOLINT_OVERRIDE_WARNING"),
+        info_rules: variable_list("HADOLINT_OVERRIDE_INFO"),
+        style_rules: variable_list("HADOLINT_OVERRIDE_STYLE"),
+        ignore_rules: variable_list("HADOLINT_IGNORE"),
+        allowed_registries: sorted(variable_list("HADOLINT_TRUSTED_REGISTRIES")),
+        label_schema: schema_of(labels),
+        strict_labels: switch_of("HADOLINT_STRICT_LABELS"),
+        disable_ignore_pragma: switch_of("HADOLINT_DISABLE_IGNORE_PRAGMA"),
+        failure_threshold: threshold,
+    }
+}
+
+/// The parts of a variable between commas, even empty ones.
+priv fn variable_list(name: str) -> Vec<str> needs { std.sys.Env } {
+    match std.sys.Env.var(name) {
+        .Some(value) => value.split(",")
+        .None => []
+    }
+}
+
+priv fn switch_of(name: str) -> Option<bool> needs { std.sys.Env } {
+    let value = std.sys.Env.var(name)?
+    let on: Vec<str> = ["1", "y", "on", "true", "yes"]
+    .Some(on.contains(value.lower()))
+}

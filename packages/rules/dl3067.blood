@@ -1,0 +1,13 @@
+/// DL3067: `COPY --from` that copies everything.
+namespace rules
+
+pub fn dl3067(d: Dockerfile) -> Vec<Finding> {
+    Problem {
+        code: "DL3067",
+        severity: .Warning,
+        message: "Do not copy an entire filesystem from another stage",
+    }.where_step(d.steps) { s =>
+        s.instruction is .Copy(copy) && copy.from is .Some(_) && drop_quotes(copy.target) == "/"
+            && copy.sources.any { source => drop_quotes(source) == "/" }
+    }
+}

@@ -1,0 +1,46 @@
+// Converted by scripts/port-tests from ParseExposeSpec.hs of language-docker. Don't edit.
+namespace dockerfile
+
+test "Expose: should handle number ports" {
+    check_ast("EXPOSE 8080", [.Expose([.Single(.Number { number: 8080, protocol: .Tcp })])])
+}
+
+test "Expose: should handle many number ports" {
+    check_ast("EXPOSE 8080 8081", [.Expose([.Single(.Number { number: 8080, protocol: .Tcp }), .Single(.Number { number: 8081, protocol: .Tcp })])])
+}
+
+test "Expose: should handle ports with protocol" {
+    check_ast("EXPOSE 8080/TCP 8081/UDP", [.Expose([.Single(.Number { number: 8080, protocol: .Tcp }), .Single(.Number { number: 8081, protocol: .Udp })])])
+}
+
+test "Expose: should handle ports with protocol and variables" {
+    check_ast("EXPOSE $$PORT 8080 8081/UDP", [.Expose([.Single(.Variable("$$PORT")), .Single(.Number { number: 8080, protocol: .Tcp }), .Single(.Number { number: 8081, protocol: .Udp })])])
+}
+
+test "Expose: should handle port ranges" {
+    check_ast("EXPOSE 80 81 8080-8085", [.Expose([.Single(.Number { number: 80, protocol: .Tcp }), .Single(.Number { number: 81, protocol: .Tcp }), .Range { first: .Number { number: 8080, protocol: .Tcp }, last: .Number { number: 8085, protocol: .Tcp } }])])
+}
+
+test "Expose: should handle udp port ranges" {
+    check_ast("EXPOSE 80 81 8080-8085/udp", [.Expose([.Single(.Number { number: 80, protocol: .Tcp }), .Single(.Number { number: 81, protocol: .Tcp }), .Range { first: .Number { number: 8080, protocol: .Udp }, last: .Number { number: 8085, protocol: .Udp } }])])
+}
+
+test "Expose: should handle one variable port ranges 1" {
+    check_ast("EXPOSE 8080-$${bar}/udp", [.Expose([.Range { first: .Number { number: 8080, protocol: .Udp }, last: .Variable("$${bar}") }])])
+}
+
+test "Expose: should handle one variable port ranges 2" {
+    check_ast("EXPOSE $${foo}-8080/udp", [.Expose([.Range { first: .Variable("$${foo}"), last: .Number { number: 8080, protocol: .Udp } }])])
+}
+
+test "Expose: should handle two variables port ranges" {
+    check_ast("EXPOSE $${foo}-$${bar}/udp", [.Expose([.Range { first: .Variable("$${foo}"), last: .Variable("$${bar}") }])])
+}
+
+test "Expose: should handle multiline variables" {
+    check_ast("EXPOSE  $${PORT} $${PORT_SSL} \\\n        $${PORT_HTTP} $${PORT_HTTPS} \\\n        $${PORT_REP} \\\n        $${PORT_ADMIN} $${PORT_ADMIN_HTTP}", [.Expose([.Single(.Variable("$${PORT}")), .Single(.Variable("$${PORT_SSL}")), .Single(.Variable("$${PORT_HTTP}")), .Single(.Variable("$${PORT_HTTPS}")), .Single(.Variable("$${PORT_REP}")), .Single(.Variable("$${PORT_ADMIN}")), .Single(.Variable("$${PORT_ADMIN_HTTP}"))])])
+}
+
+test "Expose: should fail with wrong protocol" {
+    check_refused("EXPOSE 80/ip")
+}

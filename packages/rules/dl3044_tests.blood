@@ -1,0 +1,75 @@
+// Converted by scripts/port-tests from DL3044Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3044: ok with normal ENV" {
+    check_catches_not("DL3044", "ENV BLA=\"blubb\"\nENV BLUBB=\"$${BLA}/blubb\"")
+}
+
+test "DL3044: ok with partial match 1" {
+    check_catches_not("DL3044", "ENV BLA=\"blubb\" BLUBB=\"$${FOOBLA}/blubb\"")
+}
+
+test "DL3044: ok with partial match 2" {
+    check_catches_not("DL3044", "ENV BLA=\"blubb\" BLUBB=\"$${BLAFOO}/blubb\"")
+}
+
+test "DL3044: ok with partial match 3" {
+    check_catches_not("DL3044", "ENV BLA=\"blubb\" BLUBB=\"$$FOOBLA/blubb\"")
+}
+
+test "DL3044: ok with partial match 4" {
+    check_catches_not("DL3044", "ENV BLA=\"blubb\" BLUBB=\"$$BLAFOO/blubb\"")
+}
+
+test "DL3044: fail with partial match 5" {
+    check_catches("DL3044", "ENV BLA=\"blubb\" BLUBB=\"$$BLA/$$BLAFOO/blubb\"")
+}
+
+test "DL3044: ok with parial match 6" {
+    check_catches_not("DL3044", "ENV BLA=\"blubb\" BLUBB=\"BLA/$$BLAFOO/BLA\"")
+}
+
+test "DL3044: ok when previously defined in `ARG`" {
+    check_catches_not("DL3044", "ARG BLA\nENV BLA=$${BLA}")
+}
+
+test "DL3044: ok when previously defined in `ENV`" {
+    check_catches_not("DL3044", "ENV BLA blubb\nENV BLA=$${BLA}")
+}
+
+test "DL3044: ok with referencing a variable on its own right hand side" {
+    check_catches_not("DL3044", "ENV PATH=/bla:$${PATH}")
+}
+
+test "DL3044: ok with referencing a variable on its own right side twice in different `ENV`s" {
+    check_catches_not("DL3044", "ENV PATH=/bla:$${PATH}\nENV PATH=/blubb:$${PATH}")
+}
+
+test "DL3044: fail when referencing a variable on its own right side twice within the same `ENV`" {
+    check_catches("DL3044", "ENV PATH=/bla:$${PATH} PATH=/blubb:$${PATH}")
+}
+
+test "DL3044: fail with selfreferencing with curly braces ENV" {
+    check_catches("DL3044", "ENV BLA=\"blubb\" BLUBB=\"$${BLA}/blubb\"")
+}
+
+test "DL3044: fail with selfreferencing without curly braces ENV" {
+    check_catches("DL3044", "ENV BLA=\"blubb\" BLUBB=\"$$BLA/blubb\"")
+}
+
+test "DL3044: fail with full match 1" {
+    check_catches("DL3044", "ENV BLA=\"blubb\" BLUBB=\"$$BLA\"")
+}
+
+test "DL3044: fail with full match 2" {
+    check_catches("DL3044", "ENV BLA=\"blubb\" BLUBB=\"$${BLA}\"")
+}
+
+test "DL3044: ok with an escaped reference" {
+    check_catches_not("DL3044", "ENV BLA=rw BLUBB=\"\\$${BLA}_suffix\"")
+    check_catches_not("DL3044", "ENV BLA=rw BLUBB=\\$$BLA")
+}
+
+test "DL3044: fail with an escaped backslash followed by a reference" {
+    check_catches("DL3044", "ENV BLA=rw BLUBB=\"\\\\$${BLA}\"")
+}

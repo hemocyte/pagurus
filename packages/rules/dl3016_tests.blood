@@ -1,0 +1,162 @@
+// Converted by scripts/port-tests from DL3016Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3016: version pinned in package.json" {
+    check_catches_not("DL3016", "RUN npm install")
+    check_on_build_catches_not("DL3016", "RUN npm install")
+}
+
+test "DL3016: version pinned in package.json with arguments" {
+    check_catches_not("DL3016", "RUN npm install --progress=false")
+    check_on_build_catches_not("DL3016", "RUN npm install --progress=false")
+}
+
+test "DL3016: version pinned" {
+    check_catches_not("DL3016", "RUN npm install express@4.1.1")
+    check_on_build_catches_not("DL3016", "RUN npm install express@4.1.1")
+}
+
+test "DL3016: version pinned with scope" {
+    check_catches_not("DL3016", "RUN npm install @myorg/privatepackage@\">=0.1.0\"")
+    check_on_build_catches_not("DL3016", "RUN npm install @myorg/privatepackage@\">=0.1.0\"")
+}
+
+test "DL3016: version pinned multiple packages" {
+    check_catches_not("DL3016", "RUN npm install express@\"4.1.1\" sax@0.1.1")
+    check_on_build_catches_not("DL3016", "RUN npm install express@\"4.1.1\" sax@0.1.1")
+}
+
+test "DL3016: version pinned with --global" {
+    check_catches_not("DL3016", "RUN npm install --global express@\"4.1.1\"")
+    check_on_build_catches_not("DL3016", "RUN npm install --global express@\"4.1.1\"")
+}
+
+test "DL3016: version pinned with -g" {
+    check_catches_not("DL3016", "RUN npm install -g express@\"4.1.1\"")
+    check_on_build_catches_not("DL3016", "RUN npm install -g express@\"4.1.1\"")
+}
+
+test "DL3016: version does not have to be pinned for tarball suffix .tar" {
+    check_catches_not("DL3016", "RUN npm install package-v1.2.3.tar")
+    check_on_build_catches_not("DL3016", "RUN npm install package-v1.2.3.tar")
+}
+
+test "DL3016: version does not have to be pinned for tarball suffix .tar.gz" {
+    check_catches_not("DL3016", "RUN npm install package-v1.2.3.tar.gz")
+    check_on_build_catches_not("DL3016", "RUN npm install package-v1.2.3.tar.gz")
+}
+
+test "DL3016: version does not have to be pinned for tarball suffix .tgz" {
+    check_catches_not("DL3016", "RUN npm install package-v1.2.3.tgz")
+    check_on_build_catches_not("DL3016", "RUN npm install package-v1.2.3.tgz")
+}
+
+test "DL3016: version does not have to be pinned for folder - absolute path" {
+    check_catches_not("DL3016", "RUN npm install /folder")
+    check_on_build_catches_not("DL3016", "RUN npm install /folder")
+}
+
+test "DL3016: version does not have to be pinned for folder - relative path from current folder" {
+    check_catches_not("DL3016", "RUN npm install ./folder")
+    check_on_build_catches_not("DL3016", "RUN npm install ./folder")
+}
+
+test "DL3016: version does not have to be pinned for folder - relative path to parent folder" {
+    check_catches_not("DL3016", "RUN npm install ../folder")
+    check_on_build_catches_not("DL3016", "RUN npm install ../folder")
+}
+
+test "DL3016: version does not have to be pinned for folder - relative path from home" {
+    check_catches_not("DL3016", "RUN npm install ~/folder")
+    check_on_build_catches_not("DL3016", "RUN npm install ~/folder")
+}
+
+test "DL3016: commit pinned for git+ssh" {
+    check_catches_not("DL3016", "RUN npm install git+ssh://git@github.com:npm/npm.git#v1.0.27")
+    check_on_build_catches_not("DL3016", "RUN npm install git+ssh://git@github.com:npm/npm.git#v1.0.27")
+}
+
+test "DL3016: commit pinned for git+http" {
+    check_catches_not("DL3016", "RUN npm install git+http://isaacs@github.com/npm/npm#semver:^5.0")
+    check_on_build_catches_not("DL3016", "RUN npm install git+http://isaacs@github.com/npm/npm#semver:^5.0")
+}
+
+test "DL3016: commit pinned for git+https" {
+    check_catches_not("DL3016", "RUN npm install git+https://isaacs@github.com/npm/npm.git#v1.0.27")
+    check_on_build_catches_not("DL3016", "RUN npm install git+https://isaacs@github.com/npm/npm.git#v1.0.27")
+}
+
+test "DL3016: commit pinned for git" {
+    check_catches_not("DL3016", "RUN npm install git://github.com/npm/npm.git#v1.0.27")
+    check_on_build_catches_not("DL3016", "RUN npm install git://github.com/npm/npm.git#v1.0.27")
+}
+
+test "DL3016: npm run install is fine" {
+    check_catches_not("DL3016", "RUN npm run --crazy install")
+    check_on_build_catches_not("DL3016", "RUN npm run --crazy install")
+}
+
+test "DL3016: version pinned with scope (2)" {
+    check_catches_not("DL3016", "RUN npm install @myorg/privatepackage@\">=0.1.0 <0.2.0\"")
+    check_on_build_catches_not("DL3016", "RUN npm install @myorg/privatepackage@\">=0.1.0 <0.2.0\"")
+}
+
+test "DL3016: version not pinned" {
+    check_catches("DL3016", "RUN npm install express")
+    check_on_build_catches("DL3016", "RUN npm install express")
+}
+
+test "DL3016: version not pinned with scope" {
+    check_catches("DL3016", "RUN npm install @myorg/privatepackage")
+    check_on_build_catches("DL3016", "RUN npm install @myorg/privatepackage")
+}
+
+test "DL3016: version not pinned multiple packages" {
+    check_catches("DL3016", "RUN npm install express sax@0.1.1")
+    check_on_build_catches("DL3016", "RUN npm install express sax@0.1.1")
+}
+
+test "DL3016: version not pinned with --global" {
+    check_catches("DL3016", "RUN npm install --global express")
+    check_on_build_catches("DL3016", "RUN npm install --global express")
+}
+
+test "DL3016: commit not pinned for git+ssh" {
+    check_catches("DL3016", "RUN npm install git+ssh://git@github.com:npm/npm.git")
+    check_on_build_catches("DL3016", "RUN npm install git+ssh://git@github.com:npm/npm.git")
+}
+
+test "DL3016: commit not pinned for git+http" {
+    check_catches("DL3016", "RUN npm install git+http://isaacs@github.com/npm/npm")
+    check_on_build_catches("DL3016", "RUN npm install git+http://isaacs@github.com/npm/npm")
+}
+
+test "DL3016: commit not pinned for git+https" {
+    check_catches("DL3016", "RUN npm install git+https://isaacs@github.com/npm/npm.git")
+    check_on_build_catches("DL3016", "RUN npm install git+https://isaacs@github.com/npm/npm.git")
+}
+
+test "DL3016: commit not pinned for git" {
+    check_catches("DL3016", "RUN npm install git://github.com/npm/npm.git")
+    check_on_build_catches("DL3016", "RUN npm install git://github.com/npm/npm.git")
+}
+
+test "DL3016: don't fire on loglevel flag" {
+    check_catches_not("DL3016", "RUN npm install --loglevel verbose sax@0.1.1")
+    check_on_build_catches_not("DL3016", "RUN npm install --loglevel verbose sax@0.1.1")
+}
+
+test "DL3016: don't fire on registry flag" {
+    check_catches_not("DL3016", "RUN npm install --registry https://example.com sax@0.1.1")
+    check_on_build_catches_not("DL3016", "RUN npm install --registry https://example.com sax@0.1.1")
+}
+
+test "DL3016: version not pinned with --registry flag" {
+    check_catches("DL3016", "RUN npm install --registry https://example.com express")
+    check_on_build_catches("DL3016", "RUN npm install --registry https://example.com express")
+}
+
+test "DL3016: version not pinned with --registry=value form" {
+    check_catches("DL3016", "RUN npm install --registry=https://example.com express")
+    check_on_build_catches("DL3016", "RUN npm install --registry=https://example.com express")
+}

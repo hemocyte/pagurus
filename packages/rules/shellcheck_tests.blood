@@ -1,0 +1,283 @@
+// Converted by scripts/port-tests from ShellcheckSpec.hs of hadolint. Don't edit.
+namespace rules
+
+test "Shellcheck: runs shellcheck on RUN instructions" {
+    check_shellcheck_fails("RUN echo $$MISSING_QUOTES")
+    check_on_build_shellcheck_fails("RUN echo $$MISSING_QUOTES")
+}
+
+test "Shellcheck: not warns on valid scripts" {
+    check_shellcheck_passes("RUN echo foo")
+    check_on_build_shellcheck_passes("RUN echo foo")
+}
+
+test "Shellcheck: no warnings on exec notations" {
+    check_shellcheck_passes("RUN [\"foobar\", \"$$f\"]")
+    check_on_build_shellcheck_passes("RUN [\"foobar\", \"$$f\"]")
+}
+
+test "Shellcheck: Does not complain on default env vars" {
+    check_shellcheck_passes(lines([
+        "RUN echo \"$$HTTP_PROXY\"",
+        "RUN echo \"$$http_proxy\"",
+        "RUN echo \"$$HTTPS_PROXY\"",
+        "RUN echo \"$$https_proxy\"",
+        "RUN echo \"$$FTP_PROXY\"",
+        "RUN echo \"$$ftp_proxy\"",
+        "RUN echo \"$$NO_PROXY\"",
+        "RUN echo \"$$no_proxy\"",
+    ]))
+    check_on_build_shellcheck_passes(lines([
+        "RUN echo \"$$HTTP_PROXY\"",
+        "RUN echo \"$$http_proxy\"",
+        "RUN echo \"$$HTTPS_PROXY\"",
+        "RUN echo \"$$https_proxy\"",
+        "RUN echo \"$$FTP_PROXY\"",
+        "RUN echo \"$$ftp_proxy\"",
+        "RUN echo \"$$NO_PROXY\"",
+        "RUN echo \"$$no_proxy\"",
+    ]))
+}
+
+test "Shellcheck: Complain on missing env vars" {
+    check_shellcheck_fails("RUN echo \"$$RTTP_PROXY\"\n")
+    check_on_build_shellcheck_fails("RUN echo \"$$RTTP_PROXY\"\n")
+}
+
+test "Shellcheck: Is aware of ARGS and ENV" {
+    check_shellcheck_passes(lines([
+        "ARG foo=bar",
+        "ARG another_foo",
+        "ENV bar=10 baz=20",
+        "RUN echo \"$$foo\"",
+        "RUN echo \"$$another_foo\"",
+        "RUN echo \"$$bar\"",
+        "RUN echo \"$$baz\"",
+    ]))
+    check_on_build_shellcheck_fails(lines([
+        "ARG foo=bar",
+        "ARG another_foo",
+        "ENV bar=10 baz=20",
+        "RUN echo \"$$foo\"",
+        "RUN echo \"$$another_foo\"",
+        "RUN echo \"$$bar\"",
+        "RUN echo \"$$baz\"",
+    ]))
+}
+
+test "Shellcheck: Resets env vars after a FROM" {
+    check_shellcheck_fails(lines([
+        "ARG foo=bar",
+        "ARG another_foo",
+        "ENV bar=10 baz=20",
+        "FROM debian",
+        "RUN echo \"$$foo\"",
+    ]))
+    check_on_build_shellcheck_fails(lines([
+        "ARG foo=bar",
+        "ARG another_foo",
+        "ENV bar=10 baz=20",
+        "FROM debian",
+        "RUN echo \"$$foo\"",
+    ]))
+}
+
+test "Shellcheck: Defaults the shell to sh" {
+    check_shellcheck_fails("RUN echo $$RANDOM\n")
+    check_on_build_shellcheck_fails("RUN echo $$RANDOM\n")
+}
+
+test "Shellcheck: Can change the shell check to bash" {
+    check_shellcheck_passes(lines([
+        "SHELL [\"/bin/bash\", \"-eo\", \"pipefail\", \"-c\"]",
+        "RUN echo $$RANDOM",
+    ]))
+    check_on_build_shellcheck_fails(lines([
+        "SHELL [\"/bin/bash\", \"-eo\", \"pipefail\", \"-c\"]",
+        "RUN echo $$RANDOM",
+    ]))
+}
+
+test "Shellcheck: ARG after SHELL does not reset the shell" {
+    check_shellcheck_passes(lines([
+        "SHELL [\"/bin/bash\", \"-c\"]",
+        "ARG FOO=bar",
+        "RUN arr=(a b c) && echo \"$${arr[1]}\"",
+    ]))
+}
+
+test "Shellcheck: ENV after SHELL does not reset the shell" {
+    check_shellcheck_passes(lines([
+        "SHELL [\"/bin/bash\", \"-euo\", \"pipefail\", \"-c\"]",
+        "ENV FOO=bar",
+        "RUN if [[ -n \"$$FOO\" ]]; then echo \"$$FOO\"; fi",
+        "RUN set -o pipefail && echo foo | cat",
+    ]))
+}
+
+test "Shellcheck: ARG and ENV after a shell pragma do not reset the shell" {
+    check_shellcheck_passes(lines([
+        "# hadolint shell=/bin/bash",
+        "ARG FOO=bar",
+        "ENV BAR=baz",
+        "RUN echo $$RANDOM",
+    ]))
+}
+
+test "Shellcheck: Resets the SHELL to sh after a FROM" {
+    check_shellcheck_fails(lines([
+        "SHELL [\"/bin/bash\", \"-eo\", \"pipefail\", \"-c\"]",
+        "FROM debian",
+        "RUN echo $$RANDOM",
+    ]))
+    check_on_build_shellcheck_fails(lines([
+        "SHELL [\"/bin/bash\", \"-eo\", \"pipefail\", \"-c\"]",
+        "FROM debian",
+        "RUN echo $$RANDOM",
+    ]))
+}
+
+test "Shellcheck: Does not complain on ash shell" {
+    check_shellcheck_passes(lines(["SHELL [\"/bin/ash\", \"-o\", \"pipefail\", \"-c\"]", "RUN echo hello"]))
+    check_on_build_shellcheck_passes(lines([
+        "SHELL [\"/bin/ash\", \"-o\", \"pipefail\", \"-c\"]",
+        "RUN echo hello",
+    ]))
+}
+
+test "Shellcheck: Does not complain on non-posix shells: pwsh" {
+    check_shellcheck_passes(lines([
+        "SHELL [\"pwsh\", \"-c\"]",
+        "RUN Get-Variable PSVersionTable | Select-Object -ExpandProperty Value",
+    ]))
+    check_on_build_shellcheck_passes(lines([
+        "SHELL [\"pwsh\", \"-c\"]",
+        "RUN Get-Variable PSVersionTable | Select-Object -ExpandProperty Value",
+    ]))
+}
+
+test "Shellcheck: Does not complain on non-posix shells: cmd.exe" {
+    check_shellcheck_passes(lines([
+        "SHELL [\"cmd.exe\", \"/c\"]",
+        "RUN Get-Variable PSVersionTable | Select-Object -ExpandProperty Value",
+    ]))
+    check_on_build_shellcheck_passes(lines([
+        "SHELL [\"cmd.exe\", \"/c\"]",
+        "RUN Get-Variable PSVersionTable | Select-Object -ExpandProperty Value",
+    ]))
+}
+
+test "Shellcheck: Does not complain on non-posix shells, powershell - absolute path" {
+    check_shellcheck_passes(lines([
+        "SHELL [\"C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\", \"-noprofile\", \"-noninteractive\", \"-command\"]",
+        "RUN Get-Variable PSVersionTable | Select-Object -ExpandProperty Value",
+    ]))
+    check_on_build_shellcheck_passes(lines([
+        "SHELL [\"C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\", \"-noprofile\", \"-noninteractive\", \"-command\"]",
+        "RUN Get-Variable PSVersionTable | Select-Object -ExpandProperty Value",
+    ]))
+}
+
+test "Shellcheck: Respects shell pragma" {
+    check_shellcheck_passes(lines([
+        "FROM mcr.microsoft.com/foo/bar/windows:10",
+        "# hadolint shell = powershell.exe",
+        "RUN Get-Variable PSVersionTable | Select-Object -ExpandProperty Value",
+    ]))
+    check_on_build_shellcheck_passes(lines([
+        "FROM mcr.microsoft.com/foo/bar/windows:10",
+        "# hadolint shell = powershell.exe",
+        "RUN Get-Variable PSVersionTable | Select-Object -ExpandProperty Value",
+    ]))
+}
+
+test "Shellcheck: Respects global shell pragma" {
+    check_shellcheck_passes(lines([
+        "# hadolint shell=powershell.exe",
+        "FROM mcr.microsoft.com/foo/bar/windows:10",
+        "RUN Get-Variable PSVersionTable | Select-Object -ExpandProperty Value",
+        "FROM mcr.microsoft.com/foo/bar/windows:10",
+        "RUN Get-Variable PSVersionTable | Select-Object -ExpandProperty Value",
+    ]))
+    check_on_build_shellcheck_passes(lines([
+        "# hadolint shell=powershell.exe",
+        "FROM mcr.microsoft.com/foo/bar/windows:10",
+        "RUN Get-Variable PSVersionTable | Select-Object -ExpandProperty Value",
+        "FROM mcr.microsoft.com/foo/bar/windows:10",
+        "RUN Get-Variable PSVersionTable | Select-Object -ExpandProperty Value",
+    ]))
+}
+
+test "Shellcheck: SHELL instructions are propagated in multi-stage builds 1" {
+    check_shellcheck_passes(lines([
+        "FROM ubuntu:24.04 AS base",
+        "SHELL [\"/bin/bash\", \"-e\", \"-o\", \"pipefail\", \"-c\"]",
+        "",
+        "FROM base",
+        "RUN source /etc/os-release",
+    ]))
+}
+
+test "Shellcheck: SHELL instructions are propagated only propagated if referencing earlier stage" {
+    check_shellcheck_fails(lines([
+        "FROM ubuntu:24.04 AS base",
+        "SHELL [\"/bin/bash\", \"-e\", \"-o\", \"pipefail\", \"-c\"]",
+        "",
+        "FROM ubuntu:24.04",
+        "RUN source /etc/os-release",
+    ]))
+}
+
+test "Shellcheck: SHELL instructions are propagated in multi-stage builds 2" {
+    check_shellcheck_passes(lines([
+        "FROM something AS nothing",
+        "FROM ubuntu:24.04 AS base",
+        "SHELL [\"/bin/bash\", \"-e\", \"-o\", \"pipefail\", \"-c\"]",
+        "FROM nothing",
+        "FROM base",
+        "RUN source /etc/os-release",
+    ]))
+}
+
+test "Shellcheck: SHELL instructions are propagated in multi-stage builds 3" {
+    check_shellcheck_passes(lines([
+        "FROM ubuntu:24.04 AS base",
+        "SHELL [\"/bin/bash\", \"-e\", \"-o\", \"pipefail\", \"-c\"]",
+        "FROM base AS next",
+        "RUN foobar && barfoo | tee logfile",
+        "FROM next",
+        "RUN source /etc/os-release",
+    ]))
+}
+
+test "Shellcheck: Checks a bash heredoc body as bash" {
+    check_shellcheck_passes(lines([
+        "FROM scratch",
+        "RUN <<EOF bash",
+        "    set -euxo pipefail",
+        "    [[ -n \"$$HOME\" ]] && echo 123 | cat",
+        "EOF",
+    ]))
+    check_count(Settings {}, 0, "SC3040", lines([
+        "FROM scratch",
+        "RUN <<EOF bash",
+        "    set -euxo pipefail",
+        "    [[ -n \"$$HOME\" ]] && echo 123 | cat",
+        "EOF",
+    ]))
+    check_count(Settings {}, 0, "SC3010", lines([
+        "FROM scratch",
+        "RUN <<EOF bash",
+        "    set -euxo pipefail",
+        "    [[ -n \"$$HOME\" ]] && echo 123 | cat",
+        "EOF",
+    ]))
+}
+
+test "Shellcheck: Still checks an sh heredoc body as sh" {
+    check_some(lines(["FROM scratch", "RUN <<EOF sh", "    [[ -n \"$$HOME\" ]] && echo 123 | cat", "EOF"]))
+}
+
+test "Shellcheck: Still checks a heredoc without an interpreter as sh" {
+    check_some(lines(["FROM scratch", "RUN <<EOF", "    [[ -n \"$$HOME\" ]] && echo 123 | cat", "EOF"]))
+}

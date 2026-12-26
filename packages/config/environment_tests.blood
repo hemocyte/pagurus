@@ -1,0 +1,134 @@
+// Converted by scripts/port-tests from EnvironmentSpec.hs of hadolint. Don't edit.
+namespace config
+
+test "Environment: Empty config when nothing is set" {
+    check_environment([], Partial {})
+}
+
+test "Environment: parse HADOLINT_NOFAIL=1" {
+    check_environment([("HADOLINT_NOFAIL", "1")], Partial { no_fail: .Some(true) })
+}
+
+test "Environment: parse HADOLINT_NOFAIL=0" {
+    check_environment([("HADOLINT_NOFAIL", "0")], Partial { no_fail: .Some(false) })
+}
+
+test "Environment: parse NO_COLOR=y" {
+    check_environment([("NO_COLOR", "y")], Partial { no_color: .Some(true) })
+}
+
+test "Environment: parse NO_COLOR=n" {
+    check_environment([("NO_COLOR", "n")], Partial { no_color: .Some(true) })
+}
+
+test "Environment: parse NO_COLOR set to empty string" {
+    check_environment([("NO_COLOR", "")], Partial { no_color: .Some(true) })
+}
+
+test "Environment: parse NO_COLOR unset" {
+    check_environment([], Partial {})
+}
+
+test "Environment: parse HADOLINT_VERBOSE=on" {
+    check_environment([("HADOLINT_VERBOSE", "on")], Partial { verbose: .Some(true) })
+}
+
+test "Environment: parse HADOLINT_VERBOSE=off" {
+    check_environment([("HADOLINT_VERBOSE", "off")], Partial { verbose: .Some(false) })
+}
+
+test "Environment: parse formats parse HADOLINT_FORMAT=json" {
+    check_environment([("HADOLINT_FORMAT", "json")], Partial { formats: [.Json] })
+}
+
+test "Environment: parse formats parse HADOLINT_FORMAT=sarif" {
+    check_environment([("HADOLINT_FORMAT", "sarif")], Partial { formats: [.Sarif] })
+}
+
+test "Environment: parse formats parse HADOLINT_FORMAT=sarif,json" {
+    check_environment([("HADOLINT_FORMAT", "sarif,json")], Partial { formats: [.Sarif, .Json] })
+}
+
+test "Environment: parse formats parse HADOLINT_FORMAT=junk,json" {
+    check_environment([("HADOLINT_FORMAT", "junk,json")], Partial { formats: [.Json] })
+}
+
+test "Environment: parse HADOLINT_OVERRIDE_ERROR=DL3010" {
+    check_environment([("HADOLINT_OVERRIDE_ERROR", "DL3010")], Partial { error_rules: ["DL3010"] })
+}
+
+test "Environment: parse HADOLINT_OVERRIDE_ERROR=DL3010,DL3011" {
+    check_environment([("HADOLINT_OVERRIDE_ERROR", "DL3010,DL3011")], Partial { error_rules: ["DL3010", "DL3011"] })
+}
+
+test "Environment: parse HADOLINT_OVERRIDE_WARNING=DL3010" {
+    check_environment([("HADOLINT_OVERRIDE_WARNING", "DL3010")], Partial { warning_rules: ["DL3010"] })
+}
+
+test "Environment: parse HADOLINT_OVERRIDE_WARNING=DL3010,DL3011" {
+    check_environment([("HADOLINT_OVERRIDE_WARNING", "DL3010,DL3011")], Partial { warning_rules: ["DL3010", "DL3011"] })
+}
+
+test "Environment: parse HADOLINT_OVERRIDE_INFO=DL3010" {
+    check_environment([("HADOLINT_OVERRIDE_INFO", "DL3010")], Partial { info_rules: ["DL3010"] })
+}
+
+test "Environment: parse HADOLINT_OVERRIDE_INFO=DL3010,DL3011" {
+    check_environment([("HADOLINT_OVERRIDE_INFO", "DL3010,DL3011")], Partial { info_rules: ["DL3010", "DL3011"] })
+}
+
+test "Environment: parse HADOLINT_OVERRIDE_STYLE=DL3010" {
+    check_environment([("HADOLINT_OVERRIDE_STYLE", "DL3010")], Partial { style_rules: ["DL3010"] })
+}
+
+test "Environment: parse HADOLINT_OVERRIDE_STYLE=DL3010,DL3011" {
+    check_environment([("HADOLINT_OVERRIDE_STYLE", "DL3010,DL3011")], Partial { style_rules: ["DL3010", "DL3011"] })
+}
+
+test "Environment: parse HADOLINT_IGNORE=DL3010" {
+    check_environment([("HADOLINT_IGNORE", "DL3010")], Partial { ignore_rules: ["DL3010"] })
+}
+
+test "Environment: parse HADOLINT_IGNORE=DL3010,DL3011" {
+    check_environment([("HADOLINT_IGNORE", "DL3010,DL3011")], Partial { ignore_rules: ["DL3010", "DL3011"] })
+}
+
+test "Environment: parse HADOLINT_TRUSTED_REGISTRIES=foobar.com" {
+    check_environment([("HADOLINT_TRUSTED_REGISTRIES", "foobar.com")], Partial { allowed_registries: ["foobar.com"] })
+}
+
+test "Environment: parse HADOLINT_TRUSTED_REGISTRIES=foobar.com,barfoo.com" {
+    check_environment([("HADOLINT_TRUSTED_REGISTRIES", "foobar.com,barfoo.com")], Partial { allowed_registries: ["barfoo.com", "foobar.com"] })
+}
+
+test "Environment: parse HADOLINT_REQUIRE_LABELS=foo:email" {
+    check_environment([("HADOLINT_REQUIRE_LABELS", "foo:email")], Partial { label_schema: [rules.Label { name: "foo", kind: .Email }] })
+}
+
+test "Environment: parse HADOLINT_REQUIRE_LABELS=foo:email,bar:text" {
+    check_environment([("HADOLINT_REQUIRE_LABELS", "foo:email,bar:text")], Partial { label_schema: [rules.Label { name: "bar", kind: .Text }, rules.Label { name: "foo", kind: .Email }] })
+}
+
+test "Environment: parse HADOLINT_STRICT_LABELS=yes" {
+    check_environment([("HADOLINT_STRICT_LABELS", "yes")], Partial { strict_labels: .Some(true) })
+}
+
+test "Environment: parse HADOLINT_STRICT_LABELS=false" {
+    check_environment([("HADOLINT_STRICT_LABELS", "false")], Partial { strict_labels: .Some(false) })
+}
+
+test "Environment: parse HADOLINT_DISABLE_IGNORE_PRAGMA=yes" {
+    check_environment([("HADOLINT_DISABLE_IGNORE_PRAGMA", "yes")], Partial { disable_ignore_pragma: .Some(true) })
+}
+
+test "Environment: parse HADOLINT_DISABLE_IGNORE_PRAGMA=false" {
+    check_environment([("HADOLINT_DISABLE_IGNORE_PRAGMA", "false")], Partial { disable_ignore_pragma: .Some(false) })
+}
+
+test "Environment: parse HADOLINT_FAILURE_THRESHOLD=error" {
+    check_environment([("HADOLINT_FAILURE_THRESHOLD", "error")], Partial { failure_threshold: .Some(.Error) })
+}
+
+test "Environment: parse HADOLINT_FAILURE_THRESHOLD=style" {
+    check_environment([("HADOLINT_FAILURE_THRESHOLD", "style")], Partial { failure_threshold: .Some(.Style) })
+}

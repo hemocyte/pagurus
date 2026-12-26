@@ -1,0 +1,16 @@
+/// DL3025: `CMD` and `ENTRYPOINT` in shell form.
+namespace rules
+
+pub fn dl3025(d: Dockerfile) -> Vec<Finding> {
+    Problem {
+        code: "DL3025",
+        severity: .Warning,
+        message: "Use arguments JSON notation for CMD and ENTRYPOINT arguments",
+    }.where_step(d.steps) { s =>
+        match s.instruction {
+            .Cmd(.Text(_)) | .Entrypoint(.Text(_)) => true
+            .Healthcheck(.Check(check)) => check.command is .Text(_)
+            _ => false
+        }
+    }
+}

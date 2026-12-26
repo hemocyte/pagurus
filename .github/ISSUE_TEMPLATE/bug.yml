@@ -1,0 +1,24 @@
+name: Another problem
+description: Something else that goes wrong, such as a crash, slowness, or a problem with installing
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How to make it happen
+      description: The command, and the Dockerfile if there is one. Leave out anything private.
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Version
+      description: What `hemolint --version` prints, and your system.
+      render: text
+    validations:
+      required: true

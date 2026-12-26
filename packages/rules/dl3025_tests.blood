@@ -1,0 +1,39 @@
+// Converted by scripts/port-tests from DL3025Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3025: warn on ENTRYPOINT" {
+    check_catches("DL3025", lines(["FROM node as foo", "ENTRYPOINT something"]))
+}
+
+test "DL3025: don't warn on ENTRYPOINT json notation" {
+    check_catches_not("DL3025", lines(["FROM scratch as build", "ENTRYPOINT [\"foo\", \"bar\"]"]))
+}
+
+test "DL3025: warn on CMD" {
+    check_catches("DL3025", lines(["FROM node as foo", "CMD something"]))
+}
+
+test "DL3025: don't warn on CMD json notation" {
+    check_catches_not("DL3025", lines([
+        "FROM scratch as build",
+        "CMD [\"foo\", \"bar\"]",
+        "CMD [ \"foo\", \"bar\" ]",
+    ]))
+}
+
+test "DL3025: warn on HEALTHCHECK CMD shell notation" {
+    check_catches("DL3025", "HEALTHCHECK CMD foobar\n")
+}
+
+test "DL3025: don't warn on HEALTHCHECK CMD json notation" {
+    check_catches_not("DL3025", "HEALTHCHECK CMD [ \"foobar\" ]\n")
+}
+
+test "DL3025: don't warn on CMD JSON notation with broken long strings" {
+    check_catches_not("DL3025", lines([
+        "CMD [ \"/bin/sh\", \"-c\", \\",
+        "      \"echo foo && \\",
+        "       echo bar\" \\",
+        "    ]",
+    ]))
+}

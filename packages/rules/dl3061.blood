@@ -1,0 +1,19 @@
+/// DL3061: instructions before the first `FROM`.
+namespace rules
+
+pub fn dl3061(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3061",
+        severity: .Error,
+        message: "Invalid instruction order. Dockerfile must begin with `FROM`, `ARG` or comment.",
+    }
+    let out: Vec<Finding> = []
+    for s in d.steps {
+        match s.instruction {
+            .From(_) => break
+            .Comment(_) | .Escape(_) | .Syntax(_) | .Arg { .. } => ()
+            _ => out.push(problem.at(s.line))
+        }
+    }
+    out
+}

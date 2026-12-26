@@ -1,0 +1,43 @@
+/// The XML of JUnit.
+namespace report
+
+pub fn junit(files: Vec<Checked>, options: Options) -> str {
+    let suites = ""
+    for c in files {
+        let file = c.shown(options)
+        let cases = ""
+        if c.error is .Some(e) {
+            let text = "Parse Error in $file\nLine: ${e.line}\nColumn: ${e.column}\nParse Error: ${e.excerpt}\n"
+            let failure = element("failure", [
+                ("type", "error"),
+                ("message", "parse error at line ${e.line}, column ${e.column}"),
+            ], xml_text(text))
+            cases.push(element("testcase", [("id", "hadolint.error"), ("name", "DL1000"), ("time", "0.001")], failure))
+        }
+        for f in c.findings {
+            let severity = severity_text(f.severity)
+            let text = "File: $file\nLine: ${f.line}\nCategory: Hadolint - Dockerfile Static Analysis\n$severity: ${f.message}\n"
+            let failure = element("failure", [
+                ("type", severity.clone()),
+                ("message", f.message.clone()),
+                ("id", f.code.clone()),
+            ], xml_text(text))
+            cases.push(element("testcase", [("id", "hadolint.rule.${f.code}"), ("time", "0.001")], failure))
+        }
+        let errors: u64 = if c.error is .Some(_) { 1 } else { 0 }
+        suites.push(element("testsuite", [
+            ("id", "hadolint"),
+            ("name", "Hadolint $HADOLINT_VERSION"),
+            ("time", "0.001"),
+            ("failures", "${c.findings.len() + errors}"),
+            ("errors", "$errors"),
+        ], cases))
+    }
+    let now = std.time.utc(options.now)
+    let attributes: Vec<(str, str)> = [
+        ("id", std.time.format_civil(now, "%Y%m%d_%H%M%S")),
+        ("name", std.time.format_civil(now, "Hadolint run at %Y-%m-%d %H:%M:%S")),
+        ("time", "0.001"),
+    ]
+    "$XML_START${element("testsuites", attributes, suites)}"
+}

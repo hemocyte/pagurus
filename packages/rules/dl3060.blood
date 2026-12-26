@@ -1,0 +1,24 @@
+/// DL3060: `yarn install` without cleaning up after it.
+namespace rules
+
+pub fn dl3060(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3060",
+        severity: .Info,
+        message: "`yarn cache clean` missing after `yarn install` was run.",
+    }
+    d.both_with(["yarn"]) { steps =>
+        problem.where_it_matters(steps) { s => s.instruction is .Run(run) && leaves_yarn_cache(s.script, run.flags) }
+    }
+}
+
+priv fn leaves_yarn_cache(script: Script, flags: dockerfile.RunFlags) -> bool {
+    let installs = script.find { c => c.runs(["yarn"], ["install"]) }
+    let cleans = script.find { c => c.runs_all("yarn", ["cache", "clean"]) }
+    match (installs, cleans) {
+        (.Some(install), .Some(clean)) => clean < install
+        // Yarn 1 has its cache in the first and later versions in the second.
+        (.Some(_), .None) => !has_scratch_mount(flags, ".cache/yarn") && !has_scratch_mount(flags, ".yarn/berry")
+        _ => false
+    }
+}

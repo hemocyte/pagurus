@@ -1,0 +1,7 @@
+/// DL4000: `MAINTAINER`.
+namespace rules
+
+pub fn dl4000(d: Dockerfile) -> Vec<Finding> {
+    Problem { code: "DL4000", severity: .Error, message: "MAINTAINER is deprecated" }
+        .where_step(d.steps) { s => s.instruction is .Maintainer(_) }
+}

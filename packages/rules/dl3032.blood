@@ -1,0 +1,26 @@
+/// DL3032: `yum install` without cleaning up after it.
+namespace rules
+
+pub fn dl3032(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem { code: "DL3032", severity: .Warning, message: "`yum clean all` missing after yum command." }
+    d.both_with(["yum"]) { steps =>
+        problem.where_run(steps) { script =>
+            leaves_cache(script, { c => c.runs(["yum"], ["install"]) }, { c =>
+                c.runs_all("yum", ["clean", "all"])
+                    || c.removes_all(["/var/cache/yum", "/var/cache/yum/", "/var/cache/yum/*"])
+            })
+        }
+    }
+}
+
+/// Whether a script installs something and its first cleanup isn't after that.
+pub fn leaves_cache(
+    script: Script,
+    installs: Command -> bool from { installs },
+    cleans: Command -> bool from { cleans },
+) -> bool {
+    match script.find(installs) {
+        .Some(install) => !(script.find(cleans) is .Some(clean) && install < clean)
+        .None => false
+    }
+}

@@ -1,0 +1,19 @@
+/// DL3046: `useradd` with a high user id, which fills the login logs.
+namespace rules
+
+pub fn dl3046(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3046",
+        severity: .Warning,
+        message: "`useradd` without flag `-l` and high UID will result in excessively large Image.",
+    }
+    d.both_with(["useradd"]) { steps =>
+        problem.where_command(steps) { c =>
+            c.name == "useradd" && !c.has_flag(["l", "no-log-init"]) && c.values_of("u").any { id =>
+                let length: u64 = 0
+                for _ in id.chars() { length += 1 }
+                length > 5
+            }
+        }
+    }
+}

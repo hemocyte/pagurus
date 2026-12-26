@@ -1,0 +1,47 @@
+// Converted by scripts/port-tests from DL3010Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3010: catch: copy archive then extract 1" {
+    check_catches("DL3010", lines([
+        "COPY packaged-app.tar /usr/src/app",
+        "RUN tar -xf /usr/src/app/packaged-app.tar",
+    ]))
+}
+
+test "DL3010: catch: copy archive then extract 2" {
+    check_catches("DL3010", lines([
+        "COPY packaged-app.tar /usr/src/app",
+        "WORKDIR /usr/src/app",
+        "RUN foo bar && echo something && tar -xf packaged-app.tar",
+    ]))
+}
+
+test "DL3010: catch: copy archive then extract 3" {
+    check_catches("DL3010", lines(["COPY foo/bar/packaged-app.tar /foo.tar", "RUN tar -xf /foo.tar"]))
+}
+
+test "DL3010: catch: copy archive then extract windows paths 1" {
+    check_catches("DL3010", lines([
+        "COPY build\\foo\\bar.tar.gz \"C:\\Program Files\\Foo\"",
+        "RUN tar -xf \"C:\\Program Files\\Foo\\bar.tar.gz\"",
+    ]))
+}
+
+test "DL3010: catch: copy archive then extract windows paths 2" {
+    check_catches("DL3010", lines([
+        "COPY build\\foo\\bar.tar.gz \"C:\\Program Files\\foo.tar.gz\"",
+        "RUN tar -xf foo.tar.gz",
+    ]))
+}
+
+test "DL3010: ignore: copy archive without extract" {
+    check_catches_not("DL3010", lines(["COPY packaged-app.tar /usr/src/app", "FROM debian:11 as newstage"]))
+}
+
+test "DL3010: ignore: non archive" {
+    check_catches_not("DL3010", "COPY package.json /usr/src/app")
+}
+
+test "DL3010: ignore: copy from previous stage" {
+    check_catches_not("DL3010", "COPY --from=builder /usr/local/share/some.tar /opt/some.tar")
+}

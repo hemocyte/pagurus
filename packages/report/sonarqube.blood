@@ -1,0 +1,37 @@
+/// The JSON of SonarQube's generic issues.
+namespace report
+
+pub fn sonarqube(files: Vec<Checked>, options: Options) -> str {
+    let issues: Vec<str> = []
+    for c in files {
+        let file = c.shown(options)
+        if c.error is .Some(e) {
+            issues.push(sonarqube_issue("DL1000", "BLOCKER", "BUG", SonarqubePlace { file: file.clone(), message: error_text(e), line: e.line, start: e.column, end: e.column }))
+        }
+        for f in c.findings {
+            let severity = match f.severity {
+                .Error => "CRITICAL"
+                .Warning => "MAJOR"
+                .Info => "MINOR"
+                _ => "INFO"
+            }
+            let kind = if f.severity is .Error { "BUG" } else { "CODE_SMELL" }
+            issues.push(sonarqube_issue(f.code, severity, kind, SonarqubePlace { file: file.clone(), message: f.message.clone(), line: f.line, start: 0, end: 1 }))
+        }
+    }
+    "{\"issues\":[${std.text.join(issues, ",")}]}"
+}
+
+priv struct SonarqubePlace {
+    file: str
+    message: str
+    line: u64
+    start: u64
+    end: u64
+}
+
+priv fn sonarqube_issue(code: str, severity: str, kind: str, at: SonarqubePlace) -> str {
+    let range = "{\"endColumn\":${at.end},\"endLine\":${at.line},\"startColumn\":${at.start},\"startLine\":${at.line}}"
+    let place = "{\"filePath\":${quoted(at.file)},\"message\":${quoted(at.message)},\"textRange\":$range}"
+    "{\"engineId\":\"Hadolint\",\"primaryLocation\":$place,\"ruleId\":${quoted(code)},\"severity\":\"$severity\",\"type\":\"$kind\"}"
+}

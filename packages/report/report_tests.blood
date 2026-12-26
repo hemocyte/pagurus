@@ -1,0 +1,41 @@
+// What the upstream tests leave out, and one of SonarQubeSpec.hs of hadolint.
+namespace report
+
+priv fn nasty() -> Checked {
+    Checked {
+        file: "a\"b",
+        source: "a\"b",
+        findings: [rules.Finding { code: "SC1", severity: .Style, message: "<&>\"'\\\n\t\u{1}é", line: 2 }],
+    }
+}
+
+test "SonarQube: use custom file path from --file-path-in-report" {
+    let finding = rules.Finding { code: "DL3000", severity: .Error, message: "error msg", line: 1 }
+    let custom = Options { no_color: true, path_in_report: .Some("path/to/custom/Dockerfile"), now: options(true).now }
+    assert render(.SonarQube, [checked([finding])], custom)
+        == "{\"issues\":[{\"engineId\":\"Hadolint\",\"primaryLocation\":{\"filePath\":\"path/to/custom/Dockerfile\",\"message\":\"error msg\",\"textRange\":{\"endColumn\":1,\"endLine\":1,\"startColumn\":0,\"startLine\":1}},\"ruleId\":\"DL3000\",\"severity\":\"CRITICAL\",\"type\":\"BUG\"}]}"
+}
+
+test "JSON escapes what it has to" {
+    assert render(.Json, [nasty()], options(true))
+        == "[{\"code\":\"SC1\",\"column\":1,\"file\":\"a\\\"b\",\"level\":\"style\",\"line\":2,\"message\":\"<&>\\\"'\\\\\\n\\t\\u0001é\"}]"
+}
+
+test "XML escapes attributes and text differently" {
+    let xml = render(.JUnit, [nasty()], options(true))
+    assert xml.contains("message=\"&lt;&amp;>&quot;'\\&#xA;&#x9;\u{1}é\"")
+    assert xml.contains("style: &lt;&amp;&gt;\"'\\\n\t\u{1}é\n")
+}
+
+test "formats have names" {
+    for f in Format.all() { assert Format.of_name(f.name()) == .Some(f) }
+    assert Format.of_name("TTY") is .None
+}
+
+test "outputs pair up with formats" {
+    assert outputs([], []) == [Output { path: "-", format: .Tty }]
+    assert outputs(["a", "b"], [.Json])
+        == [Output { path: "a", format: .Json }, Output { path: "b", format: .Tty }]
+    assert outputs(["a"], [.Json, .Sarif])
+        == [Output { path: "a", format: .Json }, Output { path: "-", format: .Sarif }]
+}

@@ -1,0 +1,27 @@
+/// DL4001: both `wget` and `curl` in a stage.
+namespace rules
+
+pub fn dl4001(d: Dockerfile) -> Vec<Finding> { d.both_with(["wget"], wget_and_curl) }
+
+priv fn wget_and_curl(steps: Vec<Step>) -> Vec<Finding> {
+    let problem = Problem { code: "DL4001", severity: .Warning, message: "Either use Wget or Curl but not both" }
+    let wget = false
+    let curl = false
+    let out: Vec<Finding> = []
+    for s in steps {
+        match s.instruction {
+            .From(_) => {
+                wget = false
+                curl = false
+            }
+            .Run(_) => {
+                let (uses_wget, uses_curl) = (s.script.uses("wget"), s.script.uses("curl"))
+                if uses_wget { wget = true }
+                if uses_curl { curl = true }
+                if (uses_wget || uses_curl) && wget && curl { out.push(problem.at(s.line)) }
+            }
+            _ => ()
+        }
+    }
+    out
+}

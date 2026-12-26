@@ -1,0 +1,65 @@
+namespace hemolint
+
+priv fn check(text: str, settings: config.Partial) -> report.Checked needs { std.tasks.Tasks } {
+    let all = config.Config.default().with(settings)
+    let source = Source { bytes: std.bytes.of_str(text), file: "Dockerfile", source: "Dockerfile" }
+    lint([source], all).files[0].clone()
+}
+
+test "findings on one line are in the order of Haskell's unstable sort" {
+    assert order_by_line([]) == []
+    assert order_by_line([3, 1, 2]) == [1, 2, 0]
+    assert order_by_line([1, 1, 1]) == [0, 1, 2]
+    // `toList (unstableSort (fromList ..))` with equal lines isn't the order given.
+    let many = order_by_line([1 for _ in 0..9])
+    assert many != [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    many.sort()
+    assert many == [0, 1, 2, 3, 4, 5, 6, 7, 8]
+}
+
+test "overrides change severities, the most severe one counts, and ignored rules go" {
+    provide { std.tasks.PoolTasks } {
+        let text = "FROM debian\nMAINTAINER a\n"
+        assert [f.code.clone() for f in check(text, config.Partial {}).findings] == ["DL3006", "DL4000"]
+        let settings = config.Partial { info_rules: ["DL4000", "DL3006"], warning_rules: ["DL4000"], ignore_rules: ["DL3006"] }
+        let got = check(text, settings).findings
+        assert got.len() == 1
+        assert got[0].severity == rules.Severity.Warning
+    }
+}
+
+priv fn succeeds(text: str, settings: config.Partial) -> bool needs { std.tasks.Tasks } {
+    is_success([check(text, settings)], config.Config.default().with(settings))
+}
+
+test "the exit status depends on the threshold, the format and mistakes in the file" {
+    provide { std.tasks.PoolTasks } {
+        let warning = "FROM debian\n"
+        let broken = "FROM\n"
+        assert !succeeds(warning, config.Partial {})
+        assert succeeds(warning, config.Partial { failure_threshold: .Some(.Error) })
+        assert !succeeds(broken, config.Partial { failure_threshold: .Some(.Error) })
+        assert succeeds(broken, config.Partial { no_fail: .Some(true) })
+        assert succeeds(broken, config.Partial { formats: [.Codacy] })
+        assert !succeeds(broken, config.Partial { formats: [.GitlabCodeclimate] })
+    }
+}
+
+test "many files at once stay in order, with mistakes and scripts nested too deeply" {
+    // Enough for more than one thread. A test build doesn't have the stack to check such a script, so
+    // the shell is one that has no checks. scripts/test-program checks some with a real build.
+    let deep = "${std.text.repeat("$(", 300)}x${std.text.repeat(")", 300)}"
+    let texts = ["FROM a:1\nSHELL [\"pwsh\", \"-c\"]\nRUN echo $deep\nMAINTAINER a\n", "FROM\n", "FROM debian\nRUN echo $$x\n"]
+    let codes: Vec<Vec<str>> = [["DL4000"], [], ["DL3006", "SC2086"]]
+    let sources = [Source { bytes: std.bytes.of_str(texts[i % 3]), file: "$i", source: "$i" } for i in 0..90]
+    provide { std.tasks.PoolTasks } {
+        let results = lint(sources, config.Config.default())
+        assert results.notes.len() == 30
+        for i in 0..90 {
+            let file = results.files[i]
+            assert file.file == "$i"
+            assert file.error.is_some() == (i % 3 == 1)
+            assert [f.code.clone() for f in file.findings] == codes[i % 3]
+        }
+    }
+}

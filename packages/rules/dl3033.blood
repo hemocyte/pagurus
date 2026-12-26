@@ -1,0 +1,58 @@
+/// DL3033: `yum install` without versions.
+namespace rules
+
+pub fn dl3033(d: Dockerfile) -> Vec<Finding> { d.both_with(["yum"], unpinned_yum) }
+
+priv fn unpinned_yum(steps: Vec<Step>) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3033",
+        severity: .Warning,
+        message: "Specify version with `yum install -y <package>-<version>`.",
+    }
+    let variables = Variables {}
+    let out: Vec<Finding> = []
+    for s in steps {
+        variables.follow(s.instruction)
+        let bad = s.instruction is .Run(_) && s.script.any { c =>
+            c.runs(["yum"], ["install"]) && unpinned_rpm(c, c.plain_args(), variables, "")
+        }
+        if bad { out.push(problem.at(s.line)) }
+    }
+    out
+}
+
+/// Whether an install command has a package among `args` without a version, or a
+/// module without a stream. `wildcards` may be part of versions.
+pub fn unpinned_rpm(c: Command, args: Vec<str>, variables: Variables, wildcards: str) -> bool {
+    let modules = c.has_arg("module")
+    args.any { a =>
+        if a == "install" || a == "module" {
+            false
+        } else if modules {
+            !a.contains(":")
+        } else {
+            !has_rpm_version(a, variables, wildcards)
+        }
+    }
+}
+
+/// Whether what follows the first dash of a package looks like a version.
+priv fn has_rpm_version(package: str, variables: Variables, wildcards: str) -> bool {
+    let parts = package.split("-")
+    if parts.len() < 2 { return false }
+    if package.ends_with(".rpm") { return true }
+    if package.contains("$$") { return variables.used_in(package) }
+    let numbered = false
+    for part in parts[1..] {
+        let first = true
+        for c: u32 in part.chars() {
+            let digit = c >= '0' && c <= '9'
+            let letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+            if !digit && !letter && !".~^_:+".contains(std.text.from_scalar(c))
+                && !wildcards.contains(std.text.from_scalar(c)) { return false }
+            if first && digit { numbered = true }
+            first = false
+        }
+    }
+    numbered
+}

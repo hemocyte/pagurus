@@ -1,0 +1,18 @@
+// Converted by scripts/port-tests from DL3034Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3034: not ok without non-interactive switch" {
+    check_catches("DL3034", "RUN zypper install httpd=2.4.24 && zypper clean")
+    check_on_build_catches("DL3034", "RUN zypper install httpd=2.4.24 && zypper clean")
+}
+
+test "DL3034: ok with non-interactive switch present" {
+    check_catches_not("DL3034", "RUN zypper install -n httpd=2.4.24 && zypper clean")
+    check_catches_not("DL3034", "RUN zypper install --non-interactive httpd=2.4.24 && zypper clean")
+    check_catches_not("DL3034", "RUN zypper install -y httpd=2.4.24 && zypper clean")
+    check_catches_not("DL3034", "RUN zypper install --no-confirm httpd=2.4.24 && zypper clean")
+    check_on_build_catches_not("DL3034", "RUN zypper install -n httpd=2.4.24 && zypper clean")
+    check_on_build_catches_not("DL3034", "RUN zypper install --non-interactive httpd=2.4.24 && zypper clean")
+    check_on_build_catches_not("DL3034", "RUN zypper install -y httpd=2.4.24 && zypper clean")
+    check_on_build_catches_not("DL3034", "RUN zypper install --no-confirm httpd=2.4.24 && zypper clean")
+}

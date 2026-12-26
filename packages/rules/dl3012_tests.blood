@@ -1,0 +1,18 @@
+// Converted by scripts/port-tests from DL3012Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3012: ok with no HEALTHCHECK instruction" {
+    check_catches_not("DL3012", "FROM scratch")
+}
+
+test "DL3012: ok with one HEALTHCHECK instruction" {
+    check_catches_not("DL3012", "FROM scratch\nHEALTHCHECK CMD /bin/bla")
+}
+
+test "DL3012: ok with two HEALTHCHECK instructions in two stages" {
+    check_catches_not("DL3012", "FROM scratch\nHEALTHCHECK CMD /bin/bla1\nFROM scratch\nHEALTHCHECK CMD /bin/bla2")
+}
+
+test "DL3012: warn with two HEALTHCHECK instructions" {
+    check_catches("DL3012", "FROM scratch\nHEALTHCHECK CMD /bin/bla1\nHEALTHCHECK CMD /bin/bla2")
+}

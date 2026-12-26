@@ -1,0 +1,28 @@
+/// The XML of Checkstyle.
+namespace report
+
+pub fn checkstyle(files: Vec<Checked>, options: Options) -> str {
+    let out = ""
+    for c in files {
+        let errors = ""
+        if c.error is .Some(e) {
+            errors.push(element("error", [
+                ("line", "${e.line}"),
+                ("column", "${e.column}"),
+                ("severity", "error"),
+                ("message", e.excerpt.clone()),
+            ], ""))
+        }
+        for f in c.findings {
+            errors.push(element("error", [
+                ("line", "${f.line}"),
+                ("column", "1"),
+                ("severity", severity_text(f.severity)),
+                ("message", f.message.clone()),
+                ("source", f.code.clone()),
+            ], ""))
+        }
+        out.push(element("file", [("name", c.shown(options))], errors))
+    }
+    "$XML_START${element("checkstyle", [("version", "4.3")], out)}"
+}

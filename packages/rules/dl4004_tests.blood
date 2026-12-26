@@ -1,0 +1,39 @@
+// Converted by scripts/port-tests from DL4004Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL4004: no cmd" {
+    check_catches_not("DL4004", "FROM busybox")
+}
+
+test "DL4004: many entrypoints" {
+    check_catches("DL4004", lines(["FROM debian", "ENTRYPOINT bash", "RUN foo", "ENTRYPOINT another"]))
+}
+
+test "DL4004: single entrypoint, different stages" {
+    check_catches_not("DL4004", lines([
+        "FROM debian as distro1",
+        "ENTRYPOINT bash",
+        "RUN foo",
+        "FROM debian as distro2",
+        "ENTRYPOINT another",
+    ]))
+}
+
+test "DL4004: many entrypoints, different stages" {
+    check_catches("DL4004", lines([
+        "FROM debian as distro1",
+        "ENTRYPOINT bash",
+        "RUN foo",
+        "ENTRYPOINT another",
+        "FROM debian as distro2",
+        "ENTRYPOINT another",
+    ]))
+}
+
+test "DL4004: single entry" {
+    check_catches_not("DL4004", "ENTRYPOINT /bin/true")
+}
+
+test "DL4004: no entry" {
+    check_catches_not("DL4004", "FROM busybox")
+}

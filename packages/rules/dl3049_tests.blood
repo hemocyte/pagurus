@@ -1,0 +1,130 @@
+// Converted by scripts/port-tests from DL3049Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3049: not ok: single stage, no label" {
+    check_catches_with(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, "DL3049", "FROM baseimage")
+    check_on_build_catches_with(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, "DL3049", "FROM baseimage")
+}
+
+test "DL3049: not ok: single stage, wrong label" {
+    check_catches_with(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, "DL3049", "FROM baseimage\nLABEL bar=\"baz\"")
+    check_on_build_catches_with(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, "DL3049", "FROM baseimage\nLABEL bar=\"baz\"")
+}
+
+test "DL3049: ok: single stage, label present" {
+    check_catches_not_with(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, "DL3049", "FROM baseimage\nLABEL foo=\"bar\"")
+    check_on_build_catches_not_with(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, "DL3049", "FROM baseimage\nLABEL foo=\"bar\"")
+}
+
+test "DL3049: warn twice: two stages, no labels" {
+    check_count(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, 2, "DL3049", lines([
+        "FROM stage1",
+        "FROM stage2",
+    ]))
+}
+
+test "DL3049: warn twice: two stages, wrong labels only" {
+    check_count(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, 2, "DL3049", lines([
+        "FROM stage1",
+        "LABEL bar=\"baz\"",
+        "FROM stage2",
+        "LABEL buzz=\"fuzz\"",
+    ]))
+}
+
+test "DL3049: warn once: two stages, label present in first only" {
+    check_count(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, 1, "DL3049", lines([
+        "FROM baseimage",
+        "LABEL foo=\"bar\"",
+        "FROM newimage",
+    ]))
+}
+
+test "DL3049: warn once: two stages, label present in second only" {
+    check_count(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, 1, "DL3049", lines([
+        "FROM baseimage",
+        "FROM newimage",
+        "LABEL foo=\"bar\"",
+    ]))
+}
+
+test "DL3049: warn once: two stages, no inheritance, wrong label in one" {
+    check_count(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, 1, "DL3049", lines([
+        "FROM baseimage",
+        "LABEL baz=\"bar\"",
+        "FROM newimage",
+        "LABEL foo=\"bar\"",
+    ]))
+}
+
+test "DL3049: warn twice: two stages, inheritance, no labels" {
+    check_count(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, 2, "DL3049", lines([
+        "FROM baseimage as base",
+        "FROM base",
+    ]))
+}
+
+test "DL3049: don't warn: two stages, inheritance, label defined in second stage" {
+    check_count(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, 0, "DL3049", lines([
+        "FROM baseimage as base",
+        "FROM base",
+        "LABEL foo=\"bar\"",
+    ]))
+}
+
+test "DL3049: don't warn: two stages, no inheritance, label in last stage, with copy" {
+    check_count(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, 0, "DL3049", lines([
+        "FROM baseimage as base",
+        "FROM anotherimage",
+        "LABEL foo=\"bar\"",
+        "COPY --from=base /bar /baz",
+    ]))
+}
+
+test "DL3049: warn once: two stages, no inheritance, label in last stage, no connection" {
+    check_count(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, 1, "DL3049", lines([
+        "FROM baseimage as base",
+        "FROM anotherimage",
+        "LABEL foo=\"bar\"",
+    ]))
+}
+
+test "DL3049: don't warn: two stages, inheritance" {
+    check_count(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, 0, "DL3049", lines([
+        "FROM baseimage as base",
+        "LABEL foo=\"bar\"",
+        "FROM base",
+    ]))
+}
+
+test "DL3049: warn once: multiple results, no inheritance, label in one result" {
+    check_count(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, 1, "DL3049", lines([
+        "FROM baseimage as base",
+        "FROM newimage",
+        "LABEL foo=\"bar\"",
+        "COPY --from=base /bar /baz",
+        "",
+        "FROM newimage",
+        "COPY --from=base /bar /baz",
+    ]))
+}
+
+test "DL3049: warn once: multiple results, inheritance, label in one result" {
+    check_count(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, 1, "DL3049", lines([
+        "FROM baseimage as base",
+        "FROM base",
+        "LABEL foo=\"bar\"",
+        "",
+        "FROM base",
+    ]))
+}
+
+test "DL3049: warn once: multiple results, inheritance, label in one result (2)" {
+    check_count(Settings { label_schema: [Label { name: "foo", kind: .Text }] }, 1, "DL3049", lines([
+        "FROM baseimage as base",
+        "FROM base",
+        "",
+        "FROM base",
+        "LABEL foo=\"bar\"",
+    ]))
+}

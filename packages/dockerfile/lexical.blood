@@ -1,0 +1,440 @@
+/// Words, quoted strings, line continuations and heredocs.
+namespace dockerfile
+
+/// Failures with a message of the parser's own, in the order megaparsec sorts them.
+pub const DUPLICATE_FLAG: u8 = 1
+pub const NO_VALUE_FLAG: u8 = 2
+pub const INVALID_FLAG: u8 = 3
+pub const FILE_LIST: u8 = 4
+pub const MISSING_ARGUMENT: u8 = 5
+pub const DUPLICATE_ARGUMENT: u8 = 6
+pub const UNEXPECTED_ARGUMENT: u8 = 7
+pub const QUOTE: u8 = 8
+
+priv fn blank(c: u32) -> bool { c == ' ' || c == '\t' }
+
+priv fn newline(c: u32) -> bool { c == '\n' }
+
+priv fn not_newline(c: u32) -> bool { c != '\n' }
+
+/// Trims what Haskell calls white space, which is Unicode's definition.
+priv fn trim(s: str) -> str {
+    let from: u64 = 0
+    let to: u64 = 0
+    let seen = false
+    let at: u64 = 0
+    for c: u32 in s.chars() {
+        let next = at + std.text.from_scalar(c).len()
+        if !is_space(c) {
+            if !seen { from = at }
+            seen = true
+            to = next
+        }
+        at = next
+    }
+    if seen { s[from..to].clone() } else { "" }
+}
+
+/// Haskell's `isSpace`.
+pub fn is_space(c: u32) -> bool {
+    if c < 0x377 { return c == ' ' || (c >= 9 && c <= 13) || c == 0xa0 }
+    c == 0x1680 || (c >= 0x2000 && c <= 0x200a) || c == 0x202f || c == 0x205f || c == 0x3000
+}
+
+// Spaces, line ends and comments
+
+pub fn spaces(mut p: Parser) { p.skip_while("spaces", blank) }
+
+priv fn spaces1(mut p: Parser) -> Option<()> { p.skip_while1("at least one space", blank) }
+
+pub fn white(mut p: Parser) {
+    p.skip_while("whitespaces") { c => c == ' ' || c == '\t' || c == '\n' || c == '\r' }
+}
+
+/// `#` and the rest of the line. Returns the rest.
+pub fn comment(mut p: Parser) -> Option<str> {
+    p.char('#')?
+    .Some(p.take_while("", not_newline))
+}
+
+/// Escaped line ends with any comment lines after them. Answers whether white
+/// space followed one: it separates words, a bare line continuation doesn't.
+pub fn continuations(mut p: Parser) -> Option<bool> {
+    // Tried before nearly every piece of text, so it's worth a quick way out.
+    if !p.explain && !p.sees(p.escape) { return .None }
+    let first = continuation(mut p)?
+    let more = p.any(continuation)?
+    .Some(first || more)
+}
+
+priv fn continuation(mut p: Parser) -> Option<bool> {
+    p.attempt { p =>
+        p.char(p.escape)?
+        spaces(mut p)
+        p.skip_while1("", newline)
+    }?
+    p.any(comment_line)?
+    .Some(p.optional(spaces1)? is .Some(_))
+}
+
+/// A comment between the lines of an instruction. It answers false: it separates nothing.
+priv fn comment_line(mut p: Parser) -> Option<bool> {
+    p.attempt { p =>
+        spaces(mut p)
+        p.char('#')?
+        p.skip_while("", not_newline)
+        p.skip_while1("", newline)?
+        .Some(false)
+    }
+}
+
+/// White space and continuations, possibly none. Answers whether any was white space.
+priv fn gap(mut p: Parser) -> Option<bool> {
+    p.any { p =>
+        p.choice(2) { p, i =>
+            match i {
+                0 => {
+                    spaces1(mut p)?
+                    .Some(true)
+                }
+                _ => continuations(mut p)
+            }
+        }
+    }
+}
+
+pub fn optional_gap(mut p: Parser) -> Option<()> {
+    gap(mut p)?
+    .Some(())
+}
+
+pub fn required_gap(mut p: Parser) -> Option<()> {
+    if gap(mut p)? { return .Some(()) }
+    p.refuse<()>("missing whitespace")
+}
+
+pub fn end_of_line(mut p: Parser) -> Option<()> {
+    p.label("end of line") { p =>
+        line_end(mut p)?
+        p.skip_many(line_end)
+    }
+}
+
+priv fn line_end(mut p: Parser) -> Option<()> {
+    p.choice(3) { p, i =>
+        match i {
+            0 => spaces1(mut p)
+            1 => p.skip_while1("", newline)
+            _ => {
+                continuations(mut p)?
+                .Some(())
+            }
+        }
+    }
+}
+
+/// An instruction's name and the white space after it.
+pub fn reserved(mut p: Parser, name: str) -> Option<()> {
+    p.label(name) { p =>
+        p.string_fold(name)?
+        required_gap(mut p)
+    }
+}
+
+/// A literal and any white space after it.
+priv fn symbol(mut p: Parser, name: str) -> Option<()> {
+    p.string(name)?
+    optional_gap(mut p)
+}
+
+/// `[a, b]`
+pub fn bracketed_list(mut p: Parser, item: (mut Parser) -> Option<str> from { item }) -> Option<Vec<str>> {
+    symbol(mut p, "[")?
+    optional_gap(mut p)?
+    let items = p.sep_by({ p =>
+        let x = item(mut p)?
+        optional_gap(mut p)?
+        .Some(x)
+    }, { p => symbol(mut p, ",") })?
+    optional_gap(mut p)?
+    symbol(mut p, "]")?
+    .Some(items)
+}
+
+// Numbers
+
+/// A run of digits as the wrapping 64-bit integer Haskell's `fromIntegral` gives.
+@overflow(wrap)
+priv fn wrapping_number(digits: str) -> i64 {
+    let n: i64 = 0
+    for c: u32 in digits.chars() {
+        let digit: i64 = (c - '0').to_i64()
+        n = n * 10 + digit
+    }
+    n
+}
+
+priv fn digit(c: u32) -> bool { c >= '0' && c <= '9' }
+
+priv fn digits(mut p: Parser) -> Option<str> { p.take_while1("digit", digit) }
+
+pub fn natural(mut p: Parser) -> Option<i64> {
+    let text = p.label("positive number") { p => p.label("integer") { p => digits(mut p) } }?
+    .Some(wrapping_number(text))
+}
+
+/// A decimal number with a fraction or an exponent. Like hadolint, it has the
+/// precision of a 32-bit float, cut to 12 decimals.
+pub fn fractional(mut p: Parser) -> Option<f64> {
+    let text = p.label("fractional number") { p =>
+        let whole = digits(mut p)?
+        p.choice(2) { p, i =>
+            match i {
+                0 => {
+                    p.char('.')?
+                    let fraction = digits(mut p)?
+                    let power = p.optional { p => p.attempt(exponent) }? ?? ""
+                    .Some("$whole.$fraction$power")
+                }
+                _ => {
+                    let power = exponent(mut p)?
+                    .Some("$whole$power")
+                }
+            }
+        }
+    }?
+    let single = (std.num.parse_f64(text) ?? 0.0).to_f32().to_f64()
+    .Some((single * 1.0e12).floor() / 1.0e12)
+}
+
+/// `e5`, `E-5`
+priv fn exponent(mut p: Parser) -> Option<str> {
+    p.either({ p => p.char('e') }, { p => p.char('E') })?
+    let sign = p.optional { p =>
+        p.choice(2) { p, i => if i == 0 { p.char('+') } else { p.char('-') } }
+    }?
+    let power = digits(mut p)?
+    let minus: u32 = '-'
+    .Some(if sign is .Some(c) && c == minus { "e-$power" } else { "e$power" })
+}
+
+// Quoted strings
+
+/// A string between quotes with Haskell's escape sequences.
+priv fn quoted(mut p: Parser, quote: u32) -> Option<str> {
+    p.char(quote)?
+    let chars = p.many_till(literal_char, { p => p.char(quote) })?
+    let out = ""
+    for c in chars { std.text.push_scalar(mut out, if c >= 0xd800 && c <= 0xdfff { 0xfffd } else { c }) }
+    .Some(out)
+}
+
+pub fn double_quoted(mut p: Parser) -> Option<str> { quoted(mut p, '"') }
+
+/// A string between quotes in which only the quote and line ends can be escaped.
+priv fn quoted_escaped(mut p: Parser, quote: u32) -> Option<str> {
+    p.char(quote)?
+    let text = string_with_escapes(mut p, { c => c == quote }, { _ => true }, { p => p.char(quote) })?
+    p.char(quote)?
+    .Some(text)
+}
+
+pub fn double_quoted_escaped(mut p: Parser) -> Option<str> { quoted_escaped(mut p, '"') }
+
+pub fn single_quoted_escaped(mut p: Parser) -> Option<str> { quoted_escaped(mut p, '\'') }
+
+/// Text up to a quote character, in which an escaped quote character stands for
+/// itself and an escaped line end for a space or nothing.
+pub fn string_with_escapes(
+    mut p: Parser,
+    is_quote: u32 -> bool from { is_quote },
+    accept: u32 -> bool from { accept },
+    quote: (mut Parser) -> Option<u32> from { quote },
+) -> Option<str> {
+    p.build { p, out =>
+        p.choice(4) { p, i =>
+            let esc = p.escape
+            match i {
+                0 => joined_line(mut p, mut out)
+                1 => p.add_while1(mut out, "") { c => c != esc && c != '\n' && !is_quote(c) && accept(c) }
+                2 => p.attempt { p =>
+                    let start = p.pos
+                    p.skip_while1("") { c => c == esc }?
+                    let end = p.pos
+                    p.not_followed_by(quote)?
+                    p.copy_text(start, end, mut out)
+                    .Some(())
+                }
+                _ => {
+                    p.string(std.text.from_scalar(esc))?
+                    std.text.push_scalar(mut out, quote(mut p)?)
+                    .Some(())
+                }
+            }
+        }
+    }
+}
+
+// Unquoted text
+
+/// Continuations inside text, which stand for a space or nothing.
+priv fn joined_line(mut p: Parser, mut out: str) -> Option<()> {
+    if continuations(mut p)? { out.push(" ") }
+    .Some(())
+}
+
+/// The rest of the logical line. Fails with `expecting NAME` when it's empty.
+pub fn rest_of_line(mut p: Parser, name: str) -> Option<str> {
+    let text = p.build { p, out =>
+        p.choice(3) { p, i =>
+            let esc = p.escape
+            match i {
+                0 => joined_line(mut p, mut out)
+                1 => p.add_while1(mut out, name) { c => c != '\n' && c != esc }
+                _ => {
+                    p.add_while1(mut out, "") { c => c == esc }?
+                    p.not_followed_by { p => p.char('\n') }
+                }
+            }
+        }
+    }?
+    if text.is_empty() { return p.refuse<str>("expecting $name") }
+    .Some(text)
+}
+
+/// A word that also ends where `stop` says. Fails with `expecting NAME` when it's empty.
+pub fn word_until(mut p: Parser, name: str, stop: u32 -> bool from { stop }) -> Option<str> {
+    let start = p.pos
+    let word = p.build { p, out =>
+        p.choice(3) { p, i =>
+            let esc = p.escape
+            match i {
+                0 => p.attempt { p =>
+                    // An escaped line end with white space after it separates words
+                    // like a space does, so where a space ends the word it's left
+                    // for the caller to parse as a separator.
+                    let spaced = continuations(mut p)?
+                    if spaced && stop(' ') { return p.refuse<()>("escaped line break separating two tokens") }
+                    if spaced { out.push(" ") }
+                    .Some(())
+                }
+                1 => p.add_while1(mut out, name) { c => !(blank(c) || c == '\n' || c == esc || stop(c)) }
+                _ => p.attempt { p =>
+                    let start = p.pos
+                    p.skip_while1("") { c => c == esc && !stop(c) }?
+                    let end = p.pos
+                    p.not_followed_by { p => p.char('\n') }?
+                    p.copy_text(start, end, mut out)
+                    .Some(())
+                }
+            }
+        }
+    }?
+    if p.pos == start { return p.refuse<str>("expecting $name") }
+    .Some(word)
+}
+
+/// Like `word_until`, or nothing.
+pub fn optional_word_until(mut p: Parser, stop: u32 -> bool from { stop }) -> Option<str> {
+    .Some(p.optional { p => word_until(mut p, "", stop) }? ?? "")
+}
+
+// Heredocs
+
+/// `<<EOF`, `<<-"EOF"`, with an optional redirection after it. Returns the marker.
+pub fn heredoc_marker(mut p: Parser) -> Option<str> {
+    p.string("<<")?
+    p.skip_while("dash") { c => c == '-' }
+    let marker = p.choice(3) { p, i =>
+        match i {
+            0 => p.attempt(double_quoted)
+            1 => p.attempt { p => quoted(mut p, '\'') }
+            _ => {
+                let word = p.take_while("") { c => !is_space(c) }
+                p.label("white space") { p => p.satisfy(is_space) }?
+                .Some(word)
+            }
+        }
+    }?
+    p.optional { p =>
+        p.choice(3) { p, i => p.string(if i == 0 { "|" } else if i == 1 { ">" } else { ">>" }) }?
+        spaces(mut p)
+        rest_of_line(mut p, "heredoc path")
+    }?
+    .Some(marker)
+}
+
+/// Everything up to a line that holds only `marker`. The line end after the marker
+/// is left: it ends the instruction.
+pub fn heredoc_body(mut p: Parser, marker: str) -> Option<str> {
+    if p.observe({ p => heredoc_end(mut p, marker) }) is .Some(_) { return .Some("") }
+    let start = p.pos
+    let last = "\n$marker"
+    let end = p.skip_till({ p =>
+        // The body can only end where a line does.
+        p.satisfy { _ => true }?
+        p.skip_while("", not_newline)
+        .Some(())
+    }, { p => heredoc_end(mut p, last) })?
+    while start < end && is_space(p.source[start]) { start += 1 }
+    while end > start && is_space(p.source[end - 1]) { end -= 1 }
+    .Some(p.text(start, end))
+}
+
+priv fn heredoc_end(mut p: Parser, marker: str) -> Option<()> {
+    p.choice(2) { p, i =>
+        match i {
+            0 => p.attempt { p =>
+                p.string(marker)?
+                p.look_ahead { p => p.char('\n') }?
+                .Some(())
+            }
+            _ => {
+                p.string(marker)?
+                p.label("") { p => p.end() }
+            }
+        }
+    }
+}
+
+pub fn heredoc(mut p: Parser) -> Option<str> {
+    let marker = heredoc_marker(mut p)?
+    heredoc_body(mut p, marker)
+}
+
+/// Whether `<<` comes before the end of the logical line. Consumes nothing.
+priv fn heredoc_ahead(mut p: Parser) -> bool {
+    let start = p.pos
+    let esc = p.escape
+    let found = false
+    while !found {
+        p.skip_while("") { c => !ends_run(c, esc) }
+        if p.string("<<") is .Some(_) {
+            found = true
+        } else if continuations(mut p) is .None {
+            if p.satisfy(not_newline) is .None { break }
+        }
+    }
+    p.pos = start
+    found
+}
+
+/// Whether something else than text can start with `c` in front of a heredoc.
+priv fn ends_run(c: u32, esc: u32) -> bool { c == '\n' || c == '<' || c == esc }
+
+/// The text before a heredoc, which is consumed with it and dropped.
+pub fn text_before_heredoc(mut p: Parser) -> Option<str> {
+    // Most commands have none, which a look at the characters tells soonest.
+    if !p.explain && !heredoc_ahead(mut p) { return .None }
+    let parts = p.many_till({ p =>
+        p.choice(3) { p, i =>
+            let esc = p.escape
+            match i {
+                0 => .Some(if continuations(mut p)? { " " } else { "" })
+                1 => p.take_while1("") { c => !ends_run(c, esc) }
+                _ => .Some(std.text.from_scalar(p.satisfy { c => c != '\n' }?))
+            }
+        }
+    }, heredoc)?
+    .Some(trim(std.text.join(parts, "")))
+}

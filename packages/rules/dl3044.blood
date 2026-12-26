@@ -1,0 +1,72 @@
+/// DL3044: a variable used in the `ENV` that defines it.
+namespace rules
+
+pub fn dl3044(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3044",
+        severity: .Error,
+        message: "Do not refer to an environment variable within the same `ENV` statement where it is defined.",
+    }
+    let known: Set<str> = Set.new()
+    let out: Vec<Finding> = []
+    for s in d.steps {
+        match s.instruction {
+            .Env(pairs) => {
+                if refers_to_itself(pairs, known) { out.push(problem.at(s.line)) }
+                for p in pairs { known.insert(p.key.clone()) }
+            }
+            .Arg { name, .. } => known.insert(name.clone())
+            _ => ()
+        }
+    }
+    out
+}
+
+/// Whether a new variable is used in the value of another one.
+priv fn refers_to_itself(pairs: Vec<dockerfile.Pair>, known: Set<str>) -> bool {
+    // Few values have a variable in them.
+    let used: Vec<(u64, str)> = []
+    for i in 0..pairs.len() {
+        if pairs[i].value.contains("$$") { used.push((i, without_escaped_dollars(pairs[i].value))) }
+    }
+    if used.is_empty() { return false }
+    for i in 0..pairs.len() {
+        if known.contains(pairs[i].key) { continue }
+        for (j, text) in used {
+            if j != i && uses_variable(text, pairs[i].key) { return true }
+        }
+    }
+    false
+}
+
+priv fn without_escaped_dollars(text: str) -> str {
+    let out = ""
+    let escaped = false
+    for c: u32 in text.chars() {
+        if escaped {
+            if c != '$' {
+                out.push("\\")
+                std.text.push_scalar(mut out, c)
+            }
+            escaped = false
+        } else if c == '\\' {
+            escaped = true
+        } else {
+            std.text.push_scalar(mut out, c)
+        }
+    }
+    if escaped { out.push("\\") }
+    out
+}
+
+/// Whether a text has `$${name}` in it, or `$name` where the name ends there.
+priv fn uses_variable(text: str, name: str) -> bool {
+    if text.contains("$${${name}}") { return true }
+    let parts = text.split("$$${name}")
+    parts[1..].any { rest => !starts_with_name_char(rest) }
+}
+
+priv fn starts_with_name_char(text: str) -> bool {
+    for c: u32 in text.chars() { return is_name_char(c) }
+    false
+}

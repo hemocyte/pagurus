@@ -1,0 +1,16 @@
+/// DL3034: `zypper` without a switch to answer its questions.
+namespace rules
+
+pub fn dl3034(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3034",
+        severity: .Warning,
+        message: "Non-interactive switch missing from `zypper` command: `zypper install -y`",
+    }
+    d.both_with(["zypper"]) { steps =>
+        problem.where_command(steps) { c =>
+            c.runs(["zypper"], ["install", "in", "remove", "rm", "source-install", "si", "patch"])
+                && !c.has_flag(["non-interactive", "n", "no-confirm", "y"])
+        }
+    }
+}

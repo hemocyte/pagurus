@@ -1,0 +1,50 @@
+// What the converted tests call.
+namespace config
+
+priv fn lines(items: Vec<str>) -> str {
+    let out = ""
+    for item in items { out.push("$item\n") }
+    out
+}
+
+priv fn check_file(text: str, want: Partial) {
+    match from_yaml(std.bytes.of_str(text)) {
+        .Ok(got) => { assert got == want }
+        .Err(message) => { assert message == "" }
+    }
+}
+
+priv fn check_file_refused(text: str, want: str) {
+    match from_yaml(std.bytes.of_str(text)) {
+        .Ok(_) => { assert want == "to be read" }
+        .Err(message) => { assert message == want }
+    }
+}
+
+priv fn check_environment(variables: Vec<(str, str)>, want: Partial) {
+    let map = std.sys.EnvMap.empty()
+    for v in variables {
+        match try map.clone().set(v.0, v.1) {
+            .Ok(more) => map = more.clone()
+            .Err(_) => { assert v.0 == "a name for a variable" }
+        }
+    }
+    provide { std.sys.Env.Fixed(map) } { assert from_environment() == want }
+}
+
+priv fn check_command_line(args: Vec<str>, want: CommandLine) {
+    match read_command_line(args) {
+        .Run(got) => { assert got == want }
+        .Refused(message) => { assert message == "" }
+        _ => { assert want == CommandLine { files: ["to be read"] } }
+    }
+}
+
+priv fn check_command_line_refused(args: Vec<str>) { assert read_command_line(args) is .Refused(_) }
+
+test "aliases that stand for a huge tree take no time" {
+    let text = "a0: &a0 [x, x, x, x, x, x, x, x, x]\n"
+    for i in 1..30 { text.push("a$i: &a$i [*a${i - 1}, *a${i - 1}, *a${i - 1}, *a${i - 1}]\n") }
+    check_file("${text}no-fail: true\n", Partial { no_fail: .Some(true) })
+    check_file_refused("${text}ignored: *a29\n", "expected !!str instead of a list")
+}

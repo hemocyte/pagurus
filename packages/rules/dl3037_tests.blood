@@ -1,0 +1,22 @@
+// Converted by scripts/port-tests from DL3037Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3037: not ok without zypper version pinning" {
+    check_catches("DL3037", "RUN zypper install -y tomcat && zypper clean")
+    check_on_build_catches("DL3037", "RUN zypper install -y tomcat && zypper clean")
+}
+
+test "DL3037: ok with different variants of zypper version pinning" {
+    check_catches_not("DL3037", "RUN zypper install -y tomcat=9.0.39 && zypper clean")
+    check_catches_not("DL3037", "RUN zypper install -y tomcat\\>=9.0 && zypper clean")
+    check_catches_not("DL3037", "RUN zypper install -y tomcat\\>9.0 && zypper clean")
+    check_catches_not("DL3037", "RUN zypper install -y tomcat\\<=9.0 && zypper clean")
+    check_catches_not("DL3037", "RUN zypper install -y tomcat\\<9.0 && zypper clean")
+    check_catches_not("DL3037", "RUN zypper install -y tomcat-9.0.39-1.rpm && zypper clean")
+    check_on_build_catches_not("DL3037", "RUN zypper install -y tomcat=9.0.39 && zypper clean")
+    check_on_build_catches_not("DL3037", "RUN zypper install -y tomcat\\>=9.0 && zypper clean")
+    check_on_build_catches_not("DL3037", "RUN zypper install -y tomcat\\>9.0 && zypper clean")
+    check_on_build_catches_not("DL3037", "RUN zypper install -y tomcat\\<=9.0 && zypper clean")
+    check_on_build_catches_not("DL3037", "RUN zypper install -y tomcat\\<9.0 && zypper clean")
+    check_on_build_catches_not("DL3037", "RUN zypper install -y tomcat-9.0.39-1.rpm && zypper clean")
+}

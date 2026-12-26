@@ -1,0 +1,62 @@
+/// JSON objects for Code Climate, each with a NUL after it, and GitLab's variant: a
+/// list of the same objects with fingerprints.
+namespace report
+
+priv struct Issue {
+    code: str
+    message: str
+    /// In JSON.
+    location: str
+    severity: str
+}
+
+priv fn issues_in(files: Vec<Checked>, options: Options) -> Vec<Issue> {
+    let out: Vec<Issue> = []
+    for c in files {
+        if c.error is .Some(e) {
+            let position = "{\"column\":${e.column},\"line\":${e.line}}"
+            out.push(Issue {
+                code: "DL1000",
+                message: e.excerpt.clone(),
+                location: "{\"path\":${quoted(c.source)},\"positions\":{\"begin\":$position,\"end\":$position}}",
+                severity: "blocker",
+            })
+        }
+        for f in c.findings {
+            out.push(Issue {
+                code: f.code.clone(),
+                message: f.message.clone(),
+                location: "{\"lines\":{\"begin\":${f.line},\"end\":${f.line}},\"path\":${quoted(c.shown(options))}}",
+                severity: match f.severity {
+                    .Error => "blocker"
+                    .Warning => "major"
+                    .Info => "info"
+                    .Style => "minor"
+                    .Ignore => ""
+                },
+            })
+        }
+    }
+    out
+}
+
+priv fn issue_json(i: Issue, fingerprint: str) -> str {
+    "{\"categories\":[\"Bug Risk\"],\"check_name\":${quoted(i.code)},\"description\":${quoted(i.message)},$fingerprint\"location\":${i.location},\"severity\":\"${i.severity}\",\"type\":\"issue\"}"
+}
+
+pub fn codeclimate(files: Vec<Checked>, options: Options) -> str {
+    let out = ""
+    for i in issues_in(files, options) { out.push("${issue_json(i, "")}\0") }
+    out
+}
+
+pub fn gitlab_codeclimate(files: Vec<Checked>, options: Options) -> str {
+    let items: Vec<str> = []
+    for i in issues_in(files, options) {
+        // The hash of the object as it would be without it.
+        let digest: Vec<u8> = []
+        for b in std.crypto.sha1(std.bytes.of_str(issue_json(i, ""))) { digest.push(b) }
+        items.push(issue_json(i, "\"fingerprint\":\"${std.text.to_hex(digest)}\","))
+    }
+    "[${std.text.join(items, ",")}]"
+}

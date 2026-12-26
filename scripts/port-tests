@@ -1,0 +1,718 @@
+#!/usr/bin/env python3
+"""Converts the tests of hadolint and language-docker to Blood tests.
+
+It evaluates the Haskell specs in .tools/src and writes `*_tests.blood` files that
+call check helpers written by hand. Tests it can't convert must be listed in
+scripts/lib/by_hand.txt, with where their port is or why there isn't one, so every
+upstream test is accounted for in docs/upstream-tests.md.
+
+    scripts/port-tests           writes the tests and the account
+    scripts/port-tests --check   fails if that would change a file
+    scripts/port-tests --snippets DIR   writes the Dockerfiles in the tests to DIR instead
+"""
+import pathlib, re, sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts/lib"))
+from haskell import Con, Module, Thunk, implicit, lazy  # noqa: E402
+
+SUITES = {"hadolint": ROOT / ".tools/src/hadolint/test", "language-docker": ROOT / ".tools/src/language-docker/test"}
+RULES = ROOT / "packages/rules"
+DOCKERFILE = ROOT / "packages/dockerfile"
+
+
+class Unsupported(Exception):
+    pass
+
+
+# Blood literals
+
+def text(s):
+    if not isinstance(s, str):
+        raise Unsupported(f"not text: {s!r}")
+    out = []
+    for c in s:
+        if c in '\\"':
+            out.append("\\" + c)
+        elif c == "$":
+            out.append("$$")
+        elif c in "\n\r\t":
+            out.append({"\n": "\\n", "\r": "\\r", "\t": "\\t"}[c])
+        elif ord(c) < 32 or ord(c) == 127:
+            out.append(f"\\u{{{ord(c):x}}}")
+        else:
+            out.append(c)
+    return '"' + "".join(out) + '"'
+
+
+# Every script that `script` has seen.
+SNIPPETS = {}
+
+
+def script(s):
+    """Text with several lines as `lines([..])`."""
+    if isinstance(s, str):
+        SNIPPETS[s] = None
+    if isinstance(s, str) and s.count("\n") > 1 and s.endswith("\n"):
+        return "lines([" + ", ".join(text(x) for x in s[:-1].split("\n")) + "])"
+    return text(s)
+
+
+WIDTH = 110
+
+
+def wrapped(line):
+    """A statement with the lines of its script below each other if it's long."""
+    if len(line) + 4 <= WIDTH or "lines([" not in line:
+        return f"    {line}\n"
+    before, rest = line.split("lines([", 1)
+    items, at = [], 0
+    for m in re.finditer(r'"(?:[^"\\]|\\.)*"(, )?', rest):
+        if m.start() != at:
+            break
+        items.append(m[0].removesuffix(", "))
+        at = m.end()
+    return f"    {before}lines([\n" + "".join(f"        {x},\n" for x in items) + f"    {rest[at:]}\n"
+
+
+def many(items, one=text):
+    return "[" + ", ".join(one(x) for x in items) + "]"
+
+
+def maybe(value, one=text):
+    if value == Con("Nothing"):
+        return ".None"
+    return f".Some({one(value.args[0])})"
+
+
+def boolean(value):
+    return {"True": "true", "False": "false"}[value.name]
+
+
+def struct(name, fields):
+    shown = ", ".join(f"{k}: {v}" for k, v in fields if v is not None)
+    return f"{name} {{ {shown} }}" if shown else f"{name} {{}}"
+
+
+def given(value, absent, one=text):
+    """A field for a flag, or `None` when the flag is absent."""
+    if value == Con(absent) or value == "":
+        return None
+    if isinstance(value, str):
+        return f".Some({one(value)})"
+    return f".Some({one(value.args[0])})"
+
+
+def optional(value, one=text):
+    return None if value == Con("Nothing") else maybe(value, one)
+
+
+def unwrap(value, name):
+    """The text in a newtype, which a string literal may stand for."""
+    if isinstance(value, Con) and value.name == name:
+        return [*value.args, *value.fields.values()][0]
+    return value
+
+
+# The syntax tree of language-docker
+
+def positional(value, name, names, defaults):
+    """The fields of a record given by position, by name or as changes to `def`."""
+    if value.name == "def":
+        fields = dict(defaults)
+    elif value.name == name and value.args:
+        fields = dict(zip(names, value.args, strict=True))
+    elif value.name == name:
+        fields = dict(defaults) if len(value.fields) < len(names) else {}
+    else:
+        raise Unsupported(f"{name}: {value!r}")
+    return {**fields, **value.fields}
+
+
+NOTHING = Con("Nothing")
+
+
+def image(value):
+    if isinstance(value, str):
+        if "/" in value:
+            first, rest = value.split("/", 1)
+            if "." in first:
+                return struct("Image", [("registry", f".Some({text(first)})"), ("name", text(rest))])
+        return struct("Image", [("name", text(value))])
+    registry, name = value.args or (value.fields["registryName"], value.fields["imageName"])
+    return struct("Image", [("registry", optional(registry)), ("name", text(name))])
+
+
+def base_image(value):
+    fields = {**dict(zip(["image", "tag", "digest", "alias", "platform"], value.args)), **value.fields}
+    return struct("BaseImage", [
+        ("image", image(fields["image"])), ("tag", optional(fields["tag"], lambda t: text(unwrap(t, "Tag")))),
+        ("digest", optional(fields["digest"], lambda t: text(unwrap(t, "Digest")))),
+        ("alias", optional(fields["alias"], lambda t: text(unwrap(t, "ImageAlias")))),
+        ("platform", optional(fields["platform"]))])
+
+
+def arguments(value):
+    if isinstance(value, str):
+        return f".Text({text(value)})"
+    if isinstance(value, list):
+        return f".List({text(' '.join(value))})"
+    return {"ArgumentsText": ".Text", "ArgumentsList": ".List"}[value.name] + f"({text(value.args[0])})"
+
+
+def paths(value):
+    return many(value, lambda p: text(unwrap(p, "SourcePath")))
+
+
+def excludes(value):
+    return many(value, lambda p: text(unwrap(p, "Exclude"))) if value else None
+
+
+def add(args, flags):
+    sources, target = args.args
+    f = positional(flags, "AddFlags", ["checksum", "chown", "chmod", "link", "keep", "unpack", "excludes"], {
+        "checksumFlag": Con("NoChecksum"), "chownFlag": Con("NoChown"), "chmodFlag": Con("NoChmod"),
+        "linkFlag": Con("NoLink"), "keepGitDirFlag": Con("NoKeepGitDir"), "unpackFlag": Con("NoUnpack"),
+        "excludeFlags": []})
+    f = {{"checksum": "checksumFlag", "chown": "chownFlag", "chmod": "chmodFlag", "link": "linkFlag",
+          "keep": "keepGitDirFlag", "unpack": "unpackFlag", "excludes": "excludeFlags"}.get(k, k): v for k, v in f.items()}
+    return struct("Add", [
+        ("sources", paths(sources)), ("target", text(unwrap(target, "TargetPath"))),
+        ("checksum", given(f["checksumFlag"], "NoChecksum")), ("chown", given(f["chownFlag"], "NoChown")),
+        ("chmod", given(f["chmodFlag"], "NoChmod")), ("link", given(f["linkFlag"], "NoLink", boolean)),
+        ("keep_git_dir", given(f["keepGitDirFlag"], "NoKeepGitDir", boolean)),
+        ("unpack", given(f["unpackFlag"], "NoUnpack", boolean)), ("excludes", excludes(f["excludeFlags"]))])
+
+
+def copy(args, flags):
+    sources, target = args.args
+    names = ["chownFlag", "chmodFlag", "linkFlag", "parentsFlag", "sourceFlag", "excludeFlags"]
+    f = positional(flags, "CopyFlags", names, dict(zip(names, [
+        Con("NoChown"), Con("NoChmod"), Con("NoLink"), Con("NoParents"), Con("NoSource"), []])))
+    return struct("Copy", [
+        ("sources", paths(sources)), ("target", text(unwrap(target, "TargetPath"))),
+        ("chown", given(f["chownFlag"], "NoChown")), ("chmod", given(f["chmodFlag"], "NoChmod")),
+        ("link", given(f["linkFlag"], "NoLink", boolean)), ("parents", given(f["parentsFlag"], "NoParents", boolean)),
+        ("from", given(f["sourceFlag"], "NoSource")), ("excludes", excludes(f["excludeFlags"]))])
+
+
+MOUNTS = {
+    "BindMount": ("Bind", "BindOpts", [("bTarget", "target"), ("bSource", "source"), ("bFromImage", "from"),
+                                       ("bReadOnly", "read_only"), ("bRelabel", "relabel")]),
+    "CacheMount": ("Cache", "CacheOpts", [("cTarget", "target"), ("cSharing", "sharing"), ("cCacheId", "id"),
+                                          ("cReadOnly", "read_only"), ("cFromImage", "from"), ("cSource", "source"),
+                                          ("cMode", "mode"), ("cUid", "uid"), ("cGid", "gid")]),
+    "TmpfsMount": ("Tmpfs", "TmpOpts", [("tTarget", "target"), ("tSize", "size")]),
+    "SecretMount": ("Secret", "SecretOpts", [("sTarget", "target"), ("sCacheId", "id"), ("sIsRequired", "required"),
+                                             ("sSource", "source"), ("sEnv", "env"), ("sMode", "mode"), ("sUid", "uid"),
+                                             ("sGid", "gid")]),
+}
+MOUNTS["SshMount"] = ("Ssh", *MOUNTS["SecretMount"][1:])
+
+
+def mount(value):
+    kind, record, names = MOUNTS[value.name]
+    fields = positional(value.args[0], record, [n for n, _ in names], {n: NOTHING for n, _ in names})
+
+    def one(v):
+        if isinstance(v, Con) and v.name in ("True", "False"):
+            return boolean(v)
+        if isinstance(v, Con) and v.name.startswith("Relabel"):
+            return "." + v.name.removeprefix("Relabel")
+        if isinstance(v, Con) and v.name in ("Shared", "Private", "Locked"):
+            return "." + v.name
+        return text(unwrap(unwrap(v, "SourcePath"), "TargetPath"))
+
+    shown = [("kind", "." + kind)]
+    for name, ours in names:
+        v = fields[name]
+        plain = not (isinstance(v, Con) and v.name in ("Just", "Nothing"))
+        shown.append((ours, f".Some({one(v)})" if plain else optional(v, one)))
+    return struct("Mount", shown)
+
+
+def run_flags(value):
+    f = positional(value, "RunFlags", ["mount", "security", "network"],
+                   {"mount": [], "security": NOTHING, "network": NOTHING})
+    network = lambda v: "." + v.name.removeprefix("Network")
+    return [("mounts", many(f["mount"], mount) if f["mount"] else None),
+            ("security", optional(f["security"], lambda v: "." + v.name)), ("network", optional(f["network"], network))]
+
+
+def run(value):
+    if not (isinstance(value, Con) and value.name == "RunArgs"):
+        return struct("Run", [("args", arguments(value))])
+    args, flags = value.args
+    flags = run_flags(flags)
+    shown = struct("RunFlags", flags) if any(v for _, v in flags) else None
+    return struct("Run", [("args", arguments(args)), ("flags", shown)])
+
+
+def port(value):
+    if value.name == "PortStr":
+        return f".Variable({text(value.args[0])})"
+    number, protocol = value.args
+    return f".Number {{ number: {number}, protocol: .{protocol.name.title()} }}"
+
+
+def port_spec(value):
+    if value.name == "PortSpec":
+        return f".Single({port(value.args[0])})"
+    first, last = value.args[0].args
+    return f".Range {{ first: {port(first)}, last: {port(last)} }}"
+
+
+def check(value):
+    command, interval, timeout, start, start_interval, retries = value.args
+    seconds = lambda v: repr(float(v))
+    return struct("Check", [
+        ("command", arguments(command)), ("interval", optional(interval, seconds)), ("timeout", optional(timeout, seconds)),
+        ("start_period", optional(start, seconds)), ("start_interval", optional(start_interval, seconds)),
+        ("retries", optional(retries, lambda v: str(unwrap(v, "Retries"))))])
+
+
+def instruction(value):
+    name, args = value.name, value.args
+    pairs = lambda v: many(v, lambda p: struct("Pair", [("key", text(p[0])), ("value", text(p[1]))]))
+    if name == "From":
+        return f".From({base_image(args[0])})"
+    if name == "Add":
+        return f".Add({add(*args)})"
+    if name == "Copy":
+        return f".Copy({copy(*args)})"
+    if name == "Run":
+        return f".Run({run(args[0])})"
+    if name in ("Cmd", "Shell", "Entrypoint"):
+        return f".{name}({arguments(args[0])})"
+    if name in ("User", "Stopsignal", "Workdir", "Volume", "Maintainer", "Comment"):
+        return f".{name}({text(args[0])})"
+    if name in ("Label", "Env"):
+        return f".{name}({pairs(args[0])})"
+    if name == "Expose":
+        ports = args[0].args[0] if isinstance(args[0], Con) else args[0]
+        return f".Expose({many(ports, port_spec)})"
+    if name == "Arg":
+        return f".Arg {{ name: {text(args[0])}, default: {maybe(args[1])} }}"
+    if name == "Healthcheck":
+        return ".Healthcheck(.None)" if args[0].name == "NoCheck" else f".Healthcheck(.Check({check(args[0].args[0])}))"
+    if name == "Pragma":
+        inner = args[0].args[0]
+        if args[0].name == "Escape":
+            return f".Escape('{(inner.fields.get("escape") or inner.args[0]).replace(chr(92), chr(92) * 2)}')"
+        return f".Syntax({text(inner.fields['syntax'])})"
+    if name == "OnBuild":
+        return f".OnBuild({instruction(args[0])})"
+    raise Unsupported(f"instruction {name}")
+
+
+# Configuration
+
+SEVERITIES = {"DLErrorC": "Error", "DLWarningC": "Warning", "DLInfoC": "Info", "DLStyleC": "Style", "DLIgnoreC": "Ignore"}
+FORMATS = {"Json": "Json", "TTY": "Tty", "Checkstyle": "Checkstyle", "CodeclimateJson": "Codeclimate",
+           "GitlabCodeclimateJson": "GitlabCodeclimate", "Gnu": "Gnu", "Codacy": "Codacy", "SonarQube": "SonarQube",
+           "Sarif": "Sarif", "JUnit": "JUnit"}
+LABELS = {"Email": "Email", "GitHash": "Hash", "RawText": "Text", "Rfc3339": "Rfc3339", "SemVer": "Semver",
+          "Spdx": "Spdx", "Url": "Url"}
+FIELDS = {"noFail": "no_fail", "noColor": "no_color", "verbose": "verbose", "formats": "formats",
+          "errorRules": "error_rules", "warningRules": "warning_rules", "infoRules": "info_rules",
+          "styleRules": "style_rules", "ignoreRules": "ignore_rules", "allowedRegistries": "allowed_registries",
+          "labelSchema": "label_schema", "strictLabels": "strict_labels", "disableIgnorePragma": "disable_ignore_pragma",
+          "failureThreshold": "failure_threshold"}
+
+
+def setting(name, value):
+    if name == "labelSchema":
+        return many(sorted(value), lambda p: struct("rules.Label", [("name", text(p[0])), ("kind", "." + LABELS[p[1].name])]))
+    if name == "allowedRegistries":
+        return many(sorted(value))
+    if name == "formats":
+        return many(value, lambda f: "." + FORMATS[f.name])
+    if name == "failureThreshold":
+        return "." + SEVERITIES[value.name]
+    if isinstance(value, Con):
+        return boolean(value)
+    return many(value)
+
+
+def settings(value):
+    """What the rules take from a `Configuration`."""
+    names = {k: v for k, v in FIELDS.items() if k in ("allowedRegistries", "labelSchema", "strictLabels",
+                                                     "disableIgnorePragma")}
+    return struct("Settings", [(names[k], setting(k, v)) for k, v in value.fields.items() if k in names]
+                  ).replace("rules.Label", "Label")
+
+
+def partial(value):
+    shown = []
+    for name, v in value.fields.items():
+        name = name.removeprefix("partial")
+        name = name[0].lower() + name[1:]
+        if v == NOTHING:
+            continue
+        if isinstance(v, Con) and v.name == "Just":
+            shown.append((FIELDS[name], f".Some({setting(name, v.args[0])})"))
+        else:
+            shown.append((FIELDS[name], setting(name, v)))
+    return struct("Partial", shown)
+
+
+def full(value):
+    return struct("Config", [(FIELDS[k], setting(k, v)) for k, v in value.fields.items()])
+
+
+def finding(value):
+    f = value.fields
+    return struct("rules.Finding", [("code", text(f["code"])), ("severity", "." + SEVERITIES[f["severity"].name]),
+                                    ("message", text(f["message"])), ("line", str(f["line"]))])
+
+
+# What the specs call. Each assertion evaluates to a line of Blood.
+
+class Group(list):
+    pass
+
+
+def flatten(value):
+    if isinstance(value, list):
+        return [x for v in value for x in flatten(v)]
+    return [value]
+
+
+def catches(helper):
+    @implicit
+    def with_config(env):
+        config = env.find("?config")
+        shown = settings(config)
+
+        def call(code):
+            def on(dockerfile):
+                if shown == "Settings {}":
+                    return f"{helper}({text(code)}, {script(dockerfile)})"
+                return f"{helper}_with({shown}, {text(code)}, {script(dockerfile)})"
+            return on
+        return call
+    return with_config
+
+
+def findings_check(on_build):
+    @implicit
+    def with_config(env):
+        config = env.find("?config")
+        prefix = "on_build_" if on_build else ""
+
+        def call(dockerfile):
+            def expect(assertion):
+                if callable(assertion):
+                    assertion = assertion(Con("findings"))
+                if assertion[0] == "count":
+                    return f"check_{prefix}count({settings(config)}, {assertion[1]}, {text(assertion[2])}, {script(dockerfile)})"
+                if assertion[0] == "only":
+                    allowed = config.fields.get("ignoreRules", ["DL3057"])
+                    return f"check_{prefix}clean({many(allowed)}, {script(dockerfile)})"
+                return f"check_{prefix}{assertion[0]}({script(dockerfile)})"
+            return expect
+        return call
+    return with_config
+
+
+def should_be(actual):
+    def to(expected):
+        if isinstance(actual, tuple) and actual[0] == "environment":
+            return ("environment", "Partial {}" if expected.name == "mempty" and not expected.fields else partial(expected))
+        if isinstance(actual, tuple) and actual[0] == "file":
+            if expected.name == "Left":
+                return f"check_file_refused({lines_of(actual[1])}, {text(expected.args[0])})"
+            return f"check_file({lines_of(actual[1])}, {partial(expected.args[0])})"
+        if isinstance(actual, tuple) and actual[0] == "applied":
+            return f"assert Config.default().with({merged(actual[1])}) == {full(expected)}"
+        raise Unsupported("shouldBe")
+    return to
+
+
+def lines_of(items):
+    return "lines([" + ", ".join(text(x) for x in items) + "])"
+
+
+def merged(value):
+    if isinstance(value, tuple) and value[0] == "merge":
+        return f"{merged(value[1])}.then({merged(value[2])})"
+    return partial(value)
+
+
+def command_line(args):
+    def expect(value):
+        version, file, files, path, outputs, config = value.args
+        shown = struct("CommandLine", [
+            ("version", "true" if version.name == "True" else None), ("config_file", optional(file)),
+            ("files", many(files) if files else None), ("file_path_in_report", optional(path)),
+            ("outputs", many(outputs) if outputs else None),
+            ("settings", partial(config) if config.fields else None)])
+        return f"check_command_line({many(args)}, {shown})"
+    return expect
+
+
+def formatted(env):
+    no_color = env.find("?noColor")
+
+    def on(form):
+        def of(failures):
+            def expect(expected):
+                if isinstance(expected, str):
+                    return (f"assert text_of(.{FORMATS[form.name]}, {many(failures, finding)}, {boolean(no_color)}) "
+                            f"== {text(expected)}")
+                if isinstance(expected, Con):
+                    return f"check_json(.{FORMATS[form.name]}, {many(failures, finding)}, {text(json_text(expected))})"
+                raise Unsupported("formatter")
+            return expect
+        return of
+    return on
+
+
+def json_text(value):
+    import json
+
+    def plain(v):
+        if isinstance(v, str):
+            return v
+        if v.name == "Object":
+            return {k: plain(x) for k, x in v.args[0]}
+        if v.name == "Array":
+            return [plain(x) for x in v.args[0]]
+        if v.name == "Bool":
+            return v.args[0].name == "True"
+        if v.name == "Number" and v.args[0] == int(v.args[0]):
+            return int(v.args[0])
+        return v.args[0]
+    return json.dumps(plain(value))
+
+
+def duplicate_format(env):
+    return lambda form: lambda failures: f"check_no_duplicate(.{FORMATS[form.name]}, {many(failures, finding)})"
+
+
+def distinct_formats(env):
+    return lambda a: lambda b: lambda failures: \
+        f"check_distinct(.{FORMATS[a.name]}, .{FORMATS[b.name]}, {many(failures, finding)})"
+
+
+def apply_partial(default):
+    return lambda config: ("applied", config)
+
+
+def with_env(name):
+    def value(v):
+        return lambda test: [("environment-group", [(name, v)], test)]
+    return value
+
+
+BUILTINS = {
+    "describe": lambda name: lambda body: ("group", name, flatten(body)),
+    "it": lambda name: lazy(lambda body: ("test", name, body)),
+    "def": Con("def"), "mempty": Con("mempty"),
+    "unlines": lambda xs: "".join(x + "\n" for x in xs), "unwords": " ".join, "pack": lambda s: s, "unpack": lambda s: s,
+    "fromList": lambda xs: list(xs), "singleton": lambda x: [x], "fmap": lambda f: lambda xs: [f(x) for x in xs],
+    "map": lambda f: lambda xs: [f(x) for x in xs], "not": lambda x: Con(str(x.name == "False")),
+    "concat": lambda xs: [y for x in xs for y in x], "return": lambda x: [], "null": lambda x: Con("null"),
+    "mapM_": lambda f: lambda xs: [f(x) for x in xs],
+    "ruleCatches": catches("check_catches"), "ruleCatchesNot": catches("check_catches_not"),
+    "onBuildRuleCatches": catches("check_on_build_catches"), "onBuildRuleCatchesNot": catches("check_on_build_catches_not"),
+    "assertChecks": findings_check(False), "assertOnBuildChecks": findings_check(True),
+    "failsWith": lambda n: lambda code: ("count", n, code), "failsWithSome": lambda code: ("some", code),
+    "failsShellcheck": ("shellcheck_fails",), "passesShellcheck": ("shellcheck_passes",), "passesAllEnabled": ("only",),
+    "assertBool": lambda message: lambda x: ("none",) if x == Con("null") else Con("assertBool"),
+    "assertAst": lambda s: lambda ast: f"check_ast({script(s)}, {many(ast, instruction)})",
+    "expectFail": lambda s: f"check_refused({script(s)})",
+    "taggedImage": lambda n: lambda t: Con("BaseImage", [n, Con("Just", [t]), NOTHING, NOTHING, NOTHING]),
+    "untaggedImage": lambda n: Con("BaseImage", [n, NOTHING, NOTHING, NOTHING, NOTHING]),
+    "withDigest": lambda i: lambda d: Con(i.name, i.args, {**i.fields, "digest": Con("Just", [d])}),
+    "withAlias": lambda i: lambda d: Con(i.name, i.args, {**i.fields, "alias": Con("Just", [d])}),
+    "withPlatform": lambda i: lambda d: Con(i.name, i.args, {**i.fields, "platform": Con("Just", [d])}),
+    "getConfigFromEnvironment": ("environment",), "expectedValueVarEmptyString": Con("Just", [Con("True")]),
+    "withJustEnv": with_env, "withoutAll": lambda test: [("environment-group", [], test)],
+    "parseYaml": lambda xs: ("file", xs), "shouldBe": should_be,
+    "applyPartialConfiguration": lambda d: apply_partial(d),
+    "checkCommandline": command_line, "checkCommandlineFail": lambda args: f"check_command_line_refused({many(args)})",
+    "assertFormatter": implicit(formatted), "assertFormatterJson": implicit(formatted),
+    "assertNoDuplicateFormat": implicit(duplicate_format), "assertDistinctFormatsEmit": implicit(distinct_formats),
+    "getShortVersion": "2.17.0", "otherwise": Con("True"),
+}
+
+
+def target(suite, spec):
+    """The Blood file for a spec, its namespace and a prefix for its tests' names."""
+    if suite == "language-docker":
+        name = re.sub(r"(?<!^)(?=[A-Z])", "_", spec.stem.removesuffix("Spec")).lower()
+        name = {"parser": "parse_instructions"}.get(name, name)
+        return DOCKERFILE / f"{name}_tests.blood", "dockerfile", name.removeprefix("parse_").capitalize() + ": "
+    name = spec.stem.removesuffix("Spec")
+    if spec.parent.name == "Rule":
+        return RULES / f"{name.lower()}_tests.blood", "rules", f"{name}: "
+    if name in ("Pragma", "Regression"):
+        return RULES / f"{name.lower()}_tests.blood", "rules", f"{name}: "
+    if spec.parent.name == "Config":
+        return ROOT / f"packages/config/{name.lower()}_tests.blood", "config", f"{name}: "
+    if spec.parent.name == "Formatter":
+        return ROOT / f"packages/report/{name.lower()}_tests.blood", "report", f"{name}: "
+    return None
+
+
+def declared(source):
+    """The names of all `it` tests in a spec, found without evaluating it."""
+    return re.findall(r'\bit\s+"((?:[^"\\]|\\.)*)"', re.sub(r"(?m)^\s*--.*$", "", source))
+
+
+def tests_in(value, path=(), env=None):
+    """`(path, name, body, environment)` of each test under a spec's value."""
+    for item in flatten(value):
+        if item[0] == "group":
+            yield from tests_in(item[2], (*path, item[1]), env)
+        elif item[0] == "environment-group":
+            yield from tests_in(item[2], path, item[1])
+        elif item[0] == "test":
+            yield path, item[1], item[2], env
+
+
+def by_hand():
+    out = {}
+    for line in (ROOT / "scripts/lib/by_hand.txt").read_text().splitlines():
+        if line.strip() and not line.startswith("#"):
+            spec, name, where = (x.strip() for x in line.split(" | "))
+            out[spec, name] = where
+    return out
+
+
+def fixture_tests(source):
+    """The tests of IntegrationSpec that parse a file, with the file's bytes in them.
+    The others compare a pretty-printed file."""
+    out = []
+    for m in re.finditer(r'it "([^"]+)" \$ do\n(.*?)(?=\n    it |\n  describe |\Z)', source, re.S):
+        name, body = m[1], m[2]
+        data = (SUITES["language-docker"] / re.search(r"test/(fixtures/[^\"]+)", body)[1]).read_bytes()
+        if "assertEqual" in body:
+            continue
+        if "replace" in body:
+            data = data.replace(b"\n", b"\r\n")
+        how = "file" if "parseFile" in body else "text"
+        out.append((f"fixture as {how}: {name}", [f"check_parses(std.bytes.of_str({script(data.decode())}))"
+                    if b"\0" not in data and data[0] < 128 else f"check_parses([{', '.join(map(str, data))}])"]))
+    return out
+
+
+def body_of(lines, env):
+    out = []
+    for line in flatten(lines):
+        if isinstance(line, tuple) and line[0] == "environment":
+            shown = many(env, lambda p: f"({text(p[0])}, {text(p[1])})")
+            line = f"check_environment({shown}, {line[1]})"
+        if not isinstance(line, str):
+            raise Unsupported(repr(line))
+        out.append(line)
+    if not out:
+        raise Unsupported("empty test")
+    return out
+
+
+def write_snippets(place):
+    """The Dockerfiles in the tests, the fixtures and the examples in the
+    documentation, one file each."""
+    found = [s.encode() for s in SNIPPETS]
+    found += [p.read_bytes() for p in sorted((SUITES["language-docker"] / "fixtures").iterdir())]
+    sources = ROOT / ".tools/src/hadolint"
+    for page in sorted([*sources.rglob("*.md"), *sources.rglob("*.mdx"), *sources.rglob("*.html")]):
+        found += [m[1].encode() for m in re.finditer(r"(?ms)^```[Dd]ocker(?:file)?\n(.*?)^```", page.read_text())]
+    place.mkdir(parents=True, exist_ok=True)
+    for old in place.glob("*.Dockerfile"):
+        old.unlink()
+    for i, data in enumerate(dict.fromkeys(found)):
+        (place / f"{i:04}.Dockerfile").write_bytes(data)
+
+
+def main():
+    hand, files, account, problems = by_hand(), {}, [], []
+    used = set()
+    for suite, root in SUITES.items():
+        for spec in sorted(root.rglob("*Spec.hs")):
+            source = spec.read_text()
+            names = declared(source)
+            if not names:
+                continue
+            key = f"{suite}/{spec.relative_to(root)}"
+            place, ported = target(suite, spec), []
+            whole = hand.get((key, "*"))
+            if whole:
+                used.add((key, "*"))
+                used.update((key, n) for n in names if (key, n) in hand)
+                account += [(key, n, hand.get((key, n), whole)) for n in names]
+                continue
+            builtins = dict(BUILTINS)
+            module = Module(source)
+            # The specs' own versions of these check with IO; ours print the check.
+            module.declarations = [d for d in module.declarations if d and (d[0] == "spec" or d[0] not in BUILTINS)]
+            found = list(tests_in(module.evaluate("spec", builtins)))
+            if len(found) != len(names):
+                problems.append(f"{key}: evaluated {len(found)} tests of {len(names)}")
+            seen = {}
+            for path, name, body, env in found:
+                listed = hand.get((key, name))
+                if listed:
+                    used.add((key, name))
+                    account.append((key, name, listed))
+                    continue
+                try:
+                    lines = body_of(body.get() if isinstance(body, Thunk) else body, env)
+                except (Unsupported, LookupError, AttributeError, NameError, SyntaxError, TypeError, ValueError) as error:
+                    problems.append(f"{key}: {name}: {error!r}")
+                    continue
+                title = place[2] + " ".join([*path[1:], name])
+                seen[title] = seen.get(title, 0) + 1
+                if seen[title] > 1:
+                    title += f" ({seen[title]})"
+                body = "".join(map(wrapped, lines))
+                ported.append(f"test {text(title)} {{\n{body}}}\n")
+                account.append((key, name, str(place[0].relative_to(ROOT))))
+            if ported:
+                files[place[0]] = (f"// Converted by scripts/port-tests from {spec.name} of {suite}. Don't edit.\n"
+                                   f"namespace {place[1]}\n\n" + "\n".join(ported))
+    fixtures = fixture_tests((SUITES["language-docker"] / "Language/Docker/IntegrationSpec.hs").read_text())
+    files[DOCKERFILE / "fixture_tests.blood"] = (
+        "// Converted by scripts/port-tests from IntegrationSpec.hs of language-docker. Don't edit.\n"
+        "namespace dockerfile\n\n" + "\n".join(
+            f"test {text(name)} {{\n" + "".join(map(wrapped, body)) + "}\n" for name, body in fixtures))
+    problems += [f"by_hand.txt: no upstream test {k}" for k in hand if k not in used]
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        print(f"{len(problems)} problems", file=sys.stderr)
+        return 1
+
+    if "--snippets" in sys.argv:
+        write_snippets(pathlib.Path(sys.argv[sys.argv.index("--snippets") + 1]))
+        return 0
+
+    counts = {}
+    for spec, _, where in account:
+        counts.setdefault(spec, {}).setdefault(where, 0)
+        counts[spec][where] += 1
+    skipped = sum(1 for _, _, where in account if where.startswith("not ported"))
+    page = ["# Upstream tests", "",
+            "Written by `scripts/port-tests`. Every test in the hadolint 2.17.0 and language-docker 16.0.1 suites is",
+            f"here: {len(account)} in all, {len(account) - skipped} ported and {skipped} not.", "",
+            "| Spec | Tests | Port |", "| --- | ---: | --- |"]
+    page += [f"| {spec} | {n} | {where} |" for spec, places in counts.items() for where, n in places.items()]
+    files[ROOT / "docs/upstream-tests.md"] = "\n".join(page) + "\n"
+
+    stale = []
+    for path, content in files.items():
+        old = path.read_text() if path.exists() else None
+        if old != content:
+            stale.append(path)
+            if "--check" not in sys.argv:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content)
+    print(f"{len(account)} upstream tests: {len(account) - skipped} ported, {skipped} not")
+    if stale and "--check" in sys.argv:
+        print("out of date:", *(p.relative_to(ROOT) for p in stale), file=sys.stderr)
+        return 1
+    return 0
+
+
+sys.exit(main())

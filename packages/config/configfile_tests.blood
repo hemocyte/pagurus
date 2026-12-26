@@ -1,0 +1,131 @@
+// Converted by scripts/port-tests from ConfigfileSpec.hs of hadolint. Don't edit.
+namespace config
+
+test "Configfile: parse empty config file" {
+    check_file_refused(lines([]), "empty YAML stream")
+}
+
+test "Configfile: parse `no-fail: true`" {
+    check_file(lines(["no-fail: true"]), Partial { no_fail: .Some(true) })
+}
+
+test "Configfile: parse `no-fail: false`" {
+    check_file(lines(["no-fail: false"]), Partial { no_fail: .Some(false) })
+}
+
+test "Configfile: parse `no-color: true`" {
+    check_file(lines(["no-color: true"]), Partial { no_color: .Some(true) })
+}
+
+test "Configfile: parse `no-color: false`" {
+    check_file(lines(["no-color: false"]), Partial { no_color: .Some(false) })
+}
+
+test "Configfile: parse `verbose: true`" {
+    check_file(lines(["verbose: true"]), Partial { verbose: .Some(true) })
+}
+
+test "Configfile: parse `verbose: false`" {
+    check_file(lines(["verbose: false"]), Partial { verbose: .Some(false) })
+}
+
+test "Configfile: parse format options parse `format: json`" {
+    check_file(lines(["format: json"]), Partial { formats: [.Json] })
+}
+
+test "Configfile: parse format options parse `format: sarif`" {
+    check_file(lines(["format: sarif"]), Partial { formats: [.Sarif] })
+}
+
+test "Configfile: parse format options parse multiple formats" {
+    check_file(lines(["formats:", "  - sarif", "  - json"]), Partial { formats: [.Sarif, .Json] })
+}
+
+test "Configfile: parse override error rules" {
+    check_file(lines([
+        "override:",
+        "  error:",
+        "    - DL3020",
+        "    - DL3040",
+        "    - SC1020",
+    ]), Partial { error_rules: ["DL3020", "DL3040", "SC1020"] })
+}
+
+test "Configfile: parse override warning rules" {
+    check_file(lines([
+        "override:",
+        "  warning:",
+        "    - DL3020",
+        "    - DL3040",
+        "    - SC1020",
+    ]), Partial { warning_rules: ["DL3020", "DL3040", "SC1020"] })
+}
+
+test "Configfile: parse override info rules" {
+    check_file(lines([
+        "override:",
+        "  info:",
+        "    - DL3020",
+        "    - DL3040",
+        "    - SC1020",
+    ]), Partial { info_rules: ["DL3020", "DL3040", "SC1020"] })
+}
+
+test "Configfile: parse override style rules" {
+    check_file(lines([
+        "override:",
+        "  style:",
+        "    - DL3020",
+        "    - DL3040",
+        "    - SC1020",
+    ]), Partial { style_rules: ["DL3020", "DL3040", "SC1020"] })
+}
+
+test "Configfile: parse ignored rules" {
+    check_file(lines([
+        "ignored:",
+        "  - DL3020",
+        "  - DL3040",
+        "  - SC1020",
+    ]), Partial { ignore_rules: ["DL3020", "DL3040", "SC1020"] })
+}
+
+test "Configfile: parse trusted registries" {
+    check_file(lines([
+        "trustedRegistries:",
+        "  - foobar.com",
+        "  - barfoo.com",
+    ]), Partial { allowed_registries: ["barfoo.com", "foobar.com"] })
+}
+
+test "Configfile: parse label schema" {
+    check_file(lines([
+        "label-schema:",
+        "  foo: email",
+        "  bar: text",
+    ]), Partial { label_schema: [rules.Label { name: "bar", kind: .Text }, rules.Label { name: "foo", kind: .Email }] })
+}
+
+test "Configfile: parse strict-labels: true" {
+    check_file(lines(["strict-labels: true"]), Partial { strict_labels: .Some(true) })
+}
+
+test "Configfile: parse strict-labels: false" {
+    check_file(lines(["strict-labels: false"]), Partial { strict_labels: .Some(false) })
+}
+
+test "Configfile: parse disable-ignore-pragma: true" {
+    check_file(lines(["disable-ignore-pragma: true"]), Partial { disable_ignore_pragma: .Some(true) })
+}
+
+test "Configfile: parse disable-ignore-pragma: false" {
+    check_file(lines(["disable-ignore-pragma: false"]), Partial { disable_ignore_pragma: .Some(false) })
+}
+
+test "Configfile: parse `failure-threshold: warning`" {
+    check_file(lines(["failure-threshold: warning"]), Partial { failure_threshold: .Some(.Warning) })
+}
+
+test "Configfile: parse `failure-threshold: style`" {
+    check_file(lines(["failure-threshold: style"]), Partial { failure_threshold: .Some(.Style) })
+}

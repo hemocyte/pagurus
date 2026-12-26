@@ -1,0 +1,66 @@
+// What the converted tests call.
+namespace report
+
+priv const NOW: str = "2024-02-29T10:11:12Z"
+
+priv fn options(no_color: bool) -> Options {
+    Options { no_color, now: std.time.parse_rfc3339(NOW) ?? std.time.Timestamp { ns: 0 } }
+}
+
+priv fn checked(findings: Vec<rules.Finding>) -> Checked {
+    Checked { file: "<string>", source: "<string>", findings: findings.clone() }
+}
+
+priv fn text_of(format: Format, findings: Vec<rules.Finding>, no_color: bool) -> str {
+    render(format, [checked(findings)], options(no_color))
+}
+
+/// JSON without white space and with the keys of objects in order.
+priv fn canonical(node: std.json.DocNode) -> str {
+    let items: Vec<str> = []
+    if node.is_object() {
+        let fields = node.fields()
+        while fields.next(node) is .Some(field) {
+            items.push("${quoted(field.key_str())}:${canonical(field.value)}")
+        }
+        items.sort()
+        return "{${std.text.join(items, ",")}}"
+    }
+    if node.is_array() {
+        let elements = node.elems()
+        while elements.next(node) is .Some(element) { items.push(canonical(element)) }
+        return "[${std.text.join(items, ",")}]"
+    }
+    node.encode()
+}
+
+priv fn normalized(text: str) -> str {
+    match try std.json.Doc.parse(text) {
+        .Ok(doc) => canonical(doc.root())
+        .Err(_) => "not JSON: $text"
+    }
+}
+
+priv fn check_json(format: Format, findings: Vec<rules.Finding>, want: str) {
+    assert normalized(text_of(format, findings, true)) == normalized(want)
+}
+
+/// What goes to standard output with these `--format` options.
+priv fn stdout_of(formats: Vec<Format>, findings: Vec<rules.Finding>) -> str {
+    let out = ""
+    for output in outputs([], formats) {
+        assert output.path == "-"
+        out.push(text_of(output.format, findings, true))
+    }
+    out
+}
+
+priv fn check_no_duplicate(format: Format, findings: Vec<rules.Finding>) {
+    assert stdout_of([format, format], findings) == stdout_of([format], findings)
+}
+
+priv fn check_distinct(first: Format, second: Format, findings: Vec<rules.Finding>) {
+    let single = stdout_of([first], findings)
+    let both = stdout_of([first, second], findings)
+    assert both.starts_with(single) && both.len() > single.len()
+}

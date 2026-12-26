@@ -1,0 +1,9 @@
+// Converted by scripts/port-tests from DL3035Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3035: not ok: zypper dist-upgrade" {
+    check_catches("DL3035", "RUN zypper dist-upgrade")
+    check_catches("DL3035", "RUN zypper dup")
+    check_on_build_catches("DL3035", "RUN zypper dist-upgrade")
+    check_on_build_catches("DL3035", "RUN zypper dup")
+}

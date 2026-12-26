@@ -1,0 +1,192 @@
+/// What rules read and what they return.
+///
+/// Each rule is a function in a file of its own that goes over the steps of a
+/// Dockerfile and returns its findings, in the order hadolint finds them.
+namespace rules
+
+/// From most to least severe.
+@derive(Copy, Eq, Ord, Show)
+pub enum Severity {
+    Error
+    Warning
+    Info
+    Style
+    Ignore
+}
+
+pub fn Severity.name(s: Severity) -> str {
+    match s {
+        .Error => "error"
+        .Warning => "warning"
+        .Info => "info"
+        .Style => "style"
+        .Ignore => "ignore"
+    }
+}
+
+@derive(Eq, Show)
+pub struct Finding {
+    pub code: str
+    pub severity: Severity
+    pub message: str
+    pub line: u64
+}
+
+/// What the value of a label has to be.
+@derive(Copy, Eq, Show)
+pub enum LabelType {
+    Email
+    Hash
+    Text
+    Rfc3339
+    Semver
+    Spdx
+    Url
+}
+
+pub fn LabelType.name(t: LabelType) -> str {
+    match t {
+        .Email => "email"
+        .Hash => "hash"
+        .Text => "text"
+        .Rfc3339 => "rfc3339"
+        .Semver => "semver"
+        .Spdx => "spdx"
+        .Url => "url"
+    }
+}
+
+@derive(Eq, Show)
+pub struct Label {
+    pub name: str
+    pub kind: LabelType
+}
+
+/// The part of the configuration that rules depend on. Lists are sorted and
+/// without duplicates.
+@derive(Default, Eq, Show)
+pub struct Settings {
+    pub allowed_registries: Vec<str> = []
+    pub label_schema: Vec<Label> = []
+    pub strict_labels: bool = false
+    pub disable_ignore_pragma: bool = false
+}
+
+/// An instruction with the commands in it.
+pub struct Step {
+    pub line: u64
+    pub instruction: dockerfile.Instruction
+    /// Empty for an instruction without a script.
+    pub script: Script
+}
+
+pub struct Dockerfile {
+    pub steps: Vec<Step>
+    /// What `ONBUILD` instructions run, without the others.
+    pub triggers: Vec<Step>
+    /// The marks of the names of all commands.
+    priv programs: u64
+}
+
+pub fn Dockerfile.read(move tree: Vec<dockerfile.Positioned>) -> Dockerfile {
+    let steps: Vec<Step> = Vec.with_capacity(tree.len())
+    let triggers: Vec<Step> = []
+    for p in move tree {
+        if p.instruction is .OnBuild(inner) { triggers.push(step(p.line, inner.clone())) }
+        let dockerfile.Positioned { line, instruction } = move p
+        steps.push(step(line, move instruction))
+    }
+    let programs: u64 = 0
+    for some in [steps.view_of(), triggers.view_of()] {
+        for s in some {
+            for c in s.script.commands { programs |= mark_of(c.name) }
+        }
+    }
+    Dockerfile { steps, triggers, programs }
+}
+
+/// One of 64 bits for a name. Names can share one, so marks can tell that a name isn't
+/// among others but not that it is.
+priv fn mark_of(name: str) -> u64 {
+    if name.is_empty() { return 1 }
+    let first = name.byte(0).to_u64()
+    let last = name.byte(name.len() - 1).to_u64()
+    let one: u64 = 1
+    one << ((first * 7 + last * 3 + name.len()) % 64)
+}
+
+priv fn step(line: u64, move instruction: dockerfile.Instruction) -> Step {
+    let text = script_of(instruction)
+    let script = if text.is_empty() { Script {} } else { Script.read(text) }
+    Step { line, instruction, script }
+}
+
+/// The script an instruction runs, or an empty text if it has none.
+pub fn script_of(instruction: dockerfile.Instruction) -> view str {
+    match instruction {
+        .Run(dockerfile.Run { args: .Text(text) | .List(text), .. })
+        | .Cmd(.Text(text) | .List(text))
+        | .Entrypoint(.Text(text) | .List(text))
+        | .Shell(.Text(text) | .List(text))
+        | .Healthcheck(.Check(dockerfile.Check { command: .Text(text) | .List(text), .. })) => text
+        _ => ""
+    }
+}
+
+/// Applies a rule to a Dockerfile and then, from scratch, to what its `ONBUILD`
+/// instructions run.
+pub fn Dockerfile.both(d: Dockerfile, rule: Vec<Step> -> Vec<Finding> from { rule }) -> Vec<Finding> {
+    let out = rule(d.steps)
+    out.append_move(rule(d.triggers))
+    out
+}
+
+/// Like `both`, for a rule that only finds something in files with a command from
+/// `programs`. Few files have those of any one rule, so most rules are done at once.
+pub fn Dockerfile.both_with(
+    d: Dockerfile,
+    programs: [str],
+    rule: Vec<Step> -> Vec<Finding> from { rule },
+) -> Vec<Finding> {
+    if programs.any({ p => d.programs & mark_of(p) != 0 }) { d.both(rule) } else { [] }
+}
+
+pub fn Dockerfile.has_user(d: Dockerfile) -> bool { d.steps.any { s => s.instruction is .User(_) } }
+
+/// What a rule reports, apart from the line.
+pub struct Problem {
+    pub code: str
+    pub severity: Severity
+    pub message: str
+}
+
+pub fn Problem.at(p: Problem, line: u64) -> Finding {
+    Finding { code: p.code.clone(), severity: p.severity, message: p.message.clone(), line }
+}
+
+/// A finding for each step that is `bad`.
+pub fn Problem.where_step(p: Problem, steps: Vec<Step>, bad: Step -> bool from { bad }) -> Vec<Finding> {
+    let out: Vec<Finding> = []
+    for s in steps {
+        if bad(s) { out.push(p.at(s.line)) }
+    }
+    out
+}
+
+/// A finding for each `RUN` whose script is `bad`.
+pub fn Problem.where_run(p: Problem, steps: Vec<Step>, bad: Script -> bool from { bad }) -> Vec<Finding> {
+    let out: Vec<Finding> = []
+    for s in steps {
+        if s.instruction is .Run(_) && bad(s.script) { out.push(p.at(s.line)) }
+    }
+    out
+}
+
+/// A finding for each `RUN` with a command that is `bad`.
+pub fn Problem.where_command(p: Problem, steps: Vec<Step>, bad: Command -> bool from { bad }) -> Vec<Finding> {
+    let out: Vec<Finding> = []
+    for s in steps {
+        if s.instruction is .Run(_) && s.script.any(bad) { out.push(p.at(s.line)) }
+    }
+    out
+}

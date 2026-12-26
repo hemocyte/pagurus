@@ -1,0 +1,47 @@
+/// DL3069: `composer require` without versions.
+namespace rules
+
+pub fn dl3069(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3069",
+        severity: .Warning,
+        message: "Pin versions in composer. Instead of `composer require <vendor>/<package>` use `composer require <vendor>/<package>:<version>`",
+    }
+    d.both_with(["composer"]) { steps =>
+        problem.where_command(steps) { c =>
+            c.name == "composer" && unpinned_composer(c.without_values(["d", "working-dir"]).plain_args())
+        }
+    }
+}
+
+priv fn unpinned_composer(args: Vec<str>) -> bool {
+    let first: u64 = 0
+    while first < args.len() && args[first] == "global" { first += 1 }
+    if first >= args.len() || !is_any_of(args[first], ["require", "r", "update", "u", "upgrade"]) { return false }
+    for i in 0..args.len() {
+        // Anything else is a command or a version.
+        if !args[i].contains("/") { continue }
+        match constraint_of(args[i]) {
+            .Some(constraint) => {
+                if constraint.is_empty() || constraint == "*" { return true }
+            }
+            // The version can be the next argument.
+            .None => {
+                if i + 1 >= args.len() || args[i + 1].contains("/") || args[i + 1].is_empty() || args[i + 1] == "*" {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+/// What follows the first `:`, `=` or space.
+priv fn constraint_of(package: str) -> Option<str> {
+    let at: u64 = 0
+    for c: u32 in package.chars() {
+        if c == ':' || c == '=' || c == ' ' { return .Some(package[at + 1..].clone()) }
+        at += std.text.from_scalar(c).len()
+    }
+    .None
+}

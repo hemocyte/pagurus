@@ -1,0 +1,291 @@
+/// `RUN` and its flags.
+namespace dockerfile
+
+priv enum RunFlag {
+    Mount { mount: Mount }
+    Security { security: Security }
+    Network { network: Network }
+}
+
+pub fn run(mut p: Parser) -> Option<Instruction> {
+    reserved(mut p, "RUN")?
+    let flags = p.optional { p =>
+        let flags = p.sep_by(run_flag, flag_separator)?
+        required_gap(mut p)?
+        .Some(flags)
+    }? ?? []
+    let args = arguments(mut p)?
+    let out = RunFlags {}
+    for flag in flags {
+        match flag {
+            .Mount(mount) => if !out.mounts.contains(mount) { out.mounts.push(mount.clone()) }
+            .Security(security) => if out.security is .None { out.security = .Some(security) }
+            .Network(network) => if out.network is .None { out.network = .Some(network) }
+        }
+    }
+    .Some(Instruction.Run(Run { args, flags: out }))
+}
+
+priv fn flag_separator(mut p: Parser) -> Option<()> {
+    p.either({ p =>
+        p.attempt { p =>
+            required_gap(mut p)?
+            p.look_ahead { p => p.string("--") }
+        }
+    }, { p => p.refuse<()>("expected flag") })
+}
+
+/// The index of the first of `words` the input starts with.
+priv fn one_of(mut p: Parser, words: [str]) -> Option<u64> {
+    p.choice(words.len()) { p, i =>
+        p.string(words[i])?
+        .Some(i)
+    }
+}
+
+priv fn run_flag(mut p: Parser) -> Option<RunFlag> {
+    p.choice(3) { p, i =>
+        match i {
+            0 => {
+                p.string("--mount=")?
+                .Some(RunFlag.Mount(mount(mut p)?))
+            }
+            1 => {
+                p.string("--security=")?
+                .Some(RunFlag.Security(match one_of(mut p, ["insecure", "sandbox"])? {
+                    0 => .Insecure
+                    _ => .Sandbox
+                }))
+            }
+            _ => {
+                p.string("--network=")?
+                .Some(RunFlag.Network(match one_of(mut p, ["none", "host", "default"])? {
+                    0 => .None
+                    1 => .Host
+                    _ => .Default
+                }))
+            }
+        }
+    }
+}
+
+// Mounts
+
+priv enum MountOption {
+    Env { text: str }
+    From { text: str }
+    Gid { text: str }
+    Id { text: str }
+    Mode { text: str }
+    ReadOnly { on: bool }
+    Relabel { to: Relabel }
+    Required { on: bool }
+    Sharing { how: Sharing }
+    Size { text: str }
+    Source { text: str }
+    Target { text: str }
+    Type { kind: MountKind }
+    Uid { text: str }
+}
+
+priv fn option_name(option: MountOption) -> str {
+    match option {
+        .Env(_) => "env"
+        .From(_) => "from"
+        .Gid(_) => "gid"
+        .Id(_) => "id"
+        .Mode(_) => "mode"
+        .ReadOnly(_) => "ro"
+        .Relabel(_) => "relabel"
+        .Required(_) => "required"
+        .Sharing(_) => "sharing"
+        .Size(_) => "size"
+        .Source(_) => "source"
+        .Target(_) => "target"
+        .Type(_) => "type"
+        .Uid(_) => "uid"
+    }
+}
+
+/// A mount type's name in messages, the options it allows and whether it needs a target.
+/// `ssh` mounts are checked as `secret` ones, and named so.
+priv fn mount_rules(kind: MountKind) -> (str, Vec<str>, bool) {
+    match kind {
+        .Bind => ("bind", ["target", "source", "from", "ro", "relabel"], true)
+        .Cache => ("cache", ["target", "sharing", "id", "ro", "from", "source", "mode", "uid", "gid"], true)
+        .Tmpfs => ("tmpfs", ["target", "size"], true)
+        .Secret | .Ssh => ("secret", ["target", "id", "required", "source", "mode", "uid", "gid", "env"], false)
+    }
+}
+
+priv fn mount(mut p: Parser) -> Option<Mount> {
+    let options: Vec<MountOption> = [mount_option(mut p)?]
+    options.append_move(p.many { p =>
+        p.string(",")?
+        mount_option(mut p)
+    }?)
+    let kinds: Vec<MountKind> = []
+    for option in options {
+        if option is .Type(kind) { kinds.push(kind) }
+    }
+    if kinds.len() > 1 { return p.refuse<Mount>("--mount with multiple `type` arguments") }
+    p.not_followed_by { p => p.end() }?
+    let kind = kinds.get_cloned(0) ?? MountKind.Bind
+    let (name, allowed, needs_target) = mount_rules(kind)
+
+    // From the last option to the first, stopping at the first fault. A missing
+    // target outranks it unless the target came after the fault.
+    let seen: Vec<str> = []
+    let fault: Option<Message> = .None
+    let out = Mount { kind }
+    options.reverse()
+    for option in options {
+        if fault is .Some(_) || option is .Type(_) { continue }
+        let this = option_name(option)
+        if !allowed.contains(this) {
+            fault = .Some(Message {
+                rank: UNEXPECTED_ARGUMENT,
+                text: "unexpected argument '$this' for mount of type '$name'",
+            })
+        } else if seen.contains(this) {
+            fault = .Some(Message { rank: DUPLICATE_ARGUMENT, text: "duplicate argument for mount flag: $this" })
+        } else {
+            seen.push(this)
+            set_option(mut out, option)
+        }
+    }
+    if needs_target && !seen.contains("target") {
+        return p.fail_with<Mount>(MISSING_ARGUMENT, "missing required argument(s) for mount flag: [\"target\"]")
+    }
+    if fault is .Some(message) { return p.fail_with<Mount>(message.rank, message.text) }
+    .Some(out)
+}
+
+priv fn set_option(mut mount: Mount, option: MountOption) {
+    match option {
+        .Env(text) => mount.env = .Some(text.clone())
+        .From(text) => mount.from = .Some(text.clone())
+        .Gid(text) => mount.gid = .Some(text.clone())
+        .Id(text) => mount.id = .Some(text.clone())
+        .Mode(text) => mount.mode = .Some(text.clone())
+        .ReadOnly(on) => mount.read_only = .Some(on)
+        .Relabel(to) => mount.relabel = .Some(to)
+        .Required(on) => mount.required = .Some(on)
+        .Sharing(how) => mount.sharing = .Some(how)
+        .Size(text) => mount.size = .Some(text.clone())
+        .Source(text) => mount.source = .Some(text.clone())
+        .Target(text) => mount.target = .Some(text.clone())
+        .Type(_) => {}
+        .Uid(text) => mount.uid = .Some(text.clone())
+    }
+}
+
+priv fn option_text(mut p: Parser) -> Option<str> {
+    p.either(double_quoted, { p => word_until(mut p, "a string") { c => c == ',' } })
+}
+
+/// `name=text`
+priv fn text_option(mut p: Parser, name: str) -> Option<str> {
+    p.string("$name=")?
+    option_text(mut p)
+}
+
+priv fn mount_option(mut p: Parser) -> Option<MountOption> {
+    p.choice(14) { p, i =>
+        match i {
+            0 => .Some(MountOption.Env(text_option(mut p, "env")?))
+            1 => .Some(MountOption.From(text_option(mut p, "from")?))
+            2 => .Some(MountOption.Gid(text_option(mut p, "gid")?))
+            3 => .Some(MountOption.Id(text_option(mut p, "id")?))
+            4 => .Some(MountOption.Mode(text_option(mut p, "mode")?))
+            5 => .Some(MountOption.ReadOnly(read_only(mut p)?))
+            6 => .Some(MountOption.Relabel(relabel(mut p)?))
+            7 => {
+                let which = one_of(
+                    mut p,
+                    ["required=true", "required=True", "required=false", "required=False", "required"],
+                )?
+                .Some(MountOption.Required(which < 2 || which == 4))
+            }
+            8 => {
+                p.string("sharing=")?
+                .Some(MountOption.Sharing(match one_of(mut p, ["private", "shared", "locked"])? {
+                    0 => .Private
+                    1 => .Shared
+                    _ => .Locked
+                }))
+            }
+            9 => .Some(MountOption.Size(text_option(mut p, "size")?))
+            10 => {
+                p.label("source=") { p => one_of(mut p, ["source=", "src="]) }?
+                .Some(MountOption.Source(option_text(mut p)?))
+            }
+            11 => {
+                p.label("target=") { p => one_of(mut p, ["target=", "dst=", "destination="]) }?
+                .Some(MountOption.Target(option_text(mut p)?))
+            }
+            12 => {
+                p.string("type=")?
+                .Some(MountOption.Type(match one_of(mut p, ["bind", "cache", "tmpfs", "secret", "ssh"])? {
+                    0 => .Bind
+                    1 => .Cache
+                    2 => .Tmpfs
+                    3 => .Secret
+                    _ => .Ssh
+                }))
+            }
+            _ => .Some(MountOption.Uid(text_option(mut p, "uid")?))
+        }
+    }
+}
+
+priv fn relabel(mut p: Parser) -> Option<Relabel> {
+    p.choice(2) { p, i =>
+        match i {
+            0 => {
+                p.string("relabel=")?
+                .Some(match one_of(mut p, ["shared", "private"])? {
+                    0 => Relabel.Shared
+                    _ => Relabel.Private
+                })
+            }
+            _ => .Some(match one_of(mut p, ["z", "Z"])? {
+                0 => Relabel.Shared
+                _ => Relabel.Private
+            })
+        }
+    }
+}
+
+/// `ro`, `rw=false` and the like, in the order language-docker tries them.
+const READ_ONLY: [(str, str, bool); 8] = [
+    ("ro=", "true", true),
+    ("rw=", "false", true),
+    ("readonly=", "true", true),
+    ("readwrite=", "false", true),
+    ("rw=", "true", false),
+    ("ro=", "false", false),
+    ("readwrite=", "true", false),
+    ("readonly=", "false", false),
+]
+
+priv fn read_only(mut p: Parser) -> Option<bool> {
+    p.choice(12) { p, i =>
+        match i {
+            8 => constant(mut p, "ro", true)
+            9 => constant(mut p, "readonly", true)
+            10 => constant(mut p, "rw", false)
+            11 => constant(mut p, "readwrite", false)
+            _ => p.attempt { p =>
+                let entry = READ_ONLY[i]
+                p.string_fold(entry.0)?
+                constant(mut p, entry.1, entry.2)
+            }
+        }
+    }
+}
+
+priv fn constant(mut p: Parser, word: str, value: bool) -> Option<bool> {
+    p.string_fold(word)?
+    .Some(value)
+}

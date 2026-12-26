@@ -1,0 +1,20 @@
+/// DL3055: labels that aren't a git hash.
+namespace rules
+
+pub fn dl3055(d: Dockerfile, settings: Settings) -> Vec<Finding> {
+    bad_labels(
+        d,
+        settings.labels_of(.Hash),
+        "DL3055",
+        { name => "Label `$name` is not a valid git hash." },
+        { value => !is_git_hash(value) },
+    )
+}
+
+priv fn is_git_hash(text: str) -> bool {
+    if text.len() != 40 && text.len() != 7 { return false }
+    for c: u32 in text.chars() {
+        if !is_digit(c) && !(c >= 'a' && c <= 'f') { return false }
+    }
+    true
+}

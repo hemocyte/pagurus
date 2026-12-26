@@ -1,0 +1,27 @@
+/// The format for people, one line for each finding.
+namespace report
+
+pub fn tty(files: Vec<Checked>, options: Options) -> str {
+    let out = ""
+    for c in files {
+        if c.error is .Some(e) {
+            out.push("${c.source}:${e.line}:${e.column} ${e.message.replace("\n", " ")}\n")
+        }
+        for f in c.findings {
+            let severity = if options.no_color { severity_text(f.severity) } else { colored(f.severity) }
+            out.push("${c.file}:${f.line} ${f.code} $severity: ${f.message}\n")
+        }
+    }
+    out
+}
+
+priv fn colored(severity: rules.Severity) -> str {
+    let start = match severity {
+        .Error => "\u{1b}[1m\u{1b}[91m"
+        .Warning => "\u{1b}[1m\u{1b}[93m"
+        .Info => "\u{1b}[92m"
+        .Style => "\u{1b}[96m"
+        .Ignore => return ""
+    }
+    "$start${severity.name()}\u{1b}[0m"
+}

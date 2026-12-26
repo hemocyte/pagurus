@@ -1,0 +1,17 @@
+/// DL3019: `apk add` that leaves a cache.
+namespace rules
+
+pub fn dl3019(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3019",
+        severity: .Info,
+        message: "Use the `--no-cache` switch to avoid the need to use `--update` and remove `/var/cache/apk/*` when done installing packages",
+    }
+    d.both_with(["apk"]) { steps =>
+        problem.where_step(steps) { s =>
+            s.instruction is .Run(run)
+                && !has_scratch_mount(run.flags, "/var/cache/apk")
+                && s.script.any { c => c.runs(["apk"], ["add"]) && !c.has_flag(["no-cache"]) }
+        }
+    }
+}

@@ -1,0 +1,36 @@
+/// SARIF, the format of GitHub's code scanning.
+namespace report
+
+pub fn sarif(files: Vec<Checked>) -> str {
+    let results: Vec<str> = []
+    for c in files {
+        if c.error is .Some(e) {
+            results.push(sarif_result("DL1000", "error", error_text(e), SarifLocation { file: c.source.clone(), line: e.line, column: e.column, language: "dockerfile" }))
+        }
+        for f in c.findings {
+            let level = match f.severity {
+                .Error => "error"
+                .Warning => "warning"
+                _ => "note"
+            }
+            let language = if f.code.starts_with("DL") { "dockerfile" } else { "sh" }
+            results.push(sarif_result(f.code, level, f.message, SarifLocation { file: c.file.clone(), line: f.line, column: 1, language }))
+        }
+    }
+    let driver = "{\"downloadUri\":\"https://github.com/hadolint/hadolint\",\"fullName\":\"Haskell Dockerfile Linter\",\"name\":\"Hadolint\",\"shortDescription\":{\"text\":\"Dockerfile linter, validate inline bash, written in Haskell\"},\"version\":\"$HADOLINT_VERSION\"}"
+    let run = "{\"defaultSourceLanguage\":\"dockerfile\",\"results\":[${std.text.join(results, ",")}],\"tool\":{\"driver\":$driver}}"
+    "{\"$$schema\":\"http://json.schemastore.org/sarif-2.1.0\",\"runs\":[$run],\"version\":\"2.1.0\"}"
+}
+
+priv struct SarifLocation {
+    file: str
+    line: u64
+    column: u64
+    language: str
+}
+
+priv fn sarif_result(code: str, level: str, message: str, at: SarifLocation) -> str {
+    let range = "{\"endColumn\":${at.column},\"endLine\":${at.line},\"sourceLanguage\":\"${at.language}\",\"startColumn\":${at.column},\"startLine\":${at.line}}"
+    let location = "{\"physicalLocation\":{\"artifactLocation\":{\"uri\":${quoted(at.file)}},\"region\":$range}}"
+    "{\"level\":\"$level\",\"locations\":[$location],\"message\":{\"text\":${quoted(message)}},\"ruleId\":${quoted(code)}}"
+}

@@ -1,0 +1,82 @@
+// ShellSpec.hs of hadolint, converted by hand.
+namespace rules
+
+priv fn command(name: str, args: Vec<(str, u64)>, flags: Vec<(str, u64)>) -> Command {
+    Command {
+        name: name.clone(),
+        args: [Part { text: a.0.clone(), id: a.1 } for a in args],
+        flags: [Part { text: f.0.clone(), id: f.1 } for f in flags],
+    }
+}
+
+test "Shell: getFlagArgs" {
+    let twice = command("useradd", [("12345", 2), ("67890", 4), ("luser", 5)], [("u", 1), ("u", 3)])
+    assert twice.values_of("u") == ["12345", "67890"]
+    let once = command("useradd", [("12345", 2), ("luser", 3)], [("u", 1)])
+    assert once.values_of("u") == ["12345"]
+    assert once.values_of("f") == []
+}
+
+test "Shell: hasFlag" {
+    let c = command("useradd", [("luser", 1)], [("l", 0)])
+    assert c.has_flag(["l"])
+    assert !c.has_flag(["f"])
+}
+
+test "Shell: dropFlagArg" {
+    let c = command("npm", [("verbose", 2), ("install", 3), ("bla@1.0.0", 4)], [("loglevel", 1)])
+    assert c.without_values(["loglevel"]) == command("npm", [("install", 3), ("bla@1.0.0", 4)], [("loglevel", 1)])
+}
+
+test "Shell: dropFlagArg keeps the next argument when the flag value is inline" {
+    let commands = Script.read("npm --loglevel=info install bla@1.0.0").commands
+    assert !commands.is_empty()
+    for c in commands { assert c.without_values(["loglevel"]) == c }
+}
+
+test "Shell: heredocShell detects the interpreter of a heredoc RUN" {
+    assert heredoc_shell("bash\nset -euxo pipefail\necho 123 | cat")
+        == .Some(("bash", ["set -euxo pipefail", "echo 123 | cat"]))
+    assert heredoc_shell("/bin/bash\nset -o pipefail\necho 123 | cat")
+        == .Some(("bash", ["set -o pipefail", "echo 123 | cat"]))
+    for text in ["echo 123 | cat", "bash", "bash -e setup.sh\necho hi", "python\nprint(\"foo\")"] {
+        assert heredoc_shell(text) is .None
+    }
+}
+
+test "Shell: heredocShellName maps the interpreter to a ShellCheck dialect" {
+    assert heredoc_dialect("bash\nset -o pipefail\necho 123 | cat") == .Some("/bin/bash")
+    assert heredoc_dialect("ksh\nset -o pipefail\necho 123 | cat") == .Some("/bin/ksh")
+    assert heredoc_dialect("zsh\nset -o pipefail\necho 123 | cat") is .None
+    assert heredoc_dialect("echo 123 | cat") is .None
+}
+
+test "Shell: heredocSetsPipefail recognises set -o pipefail in a heredoc body" {
+    for text in [
+        "bash\n    set -euxo pipefail\n    echo 123 | cat",
+        "bash\n    set -o pipefail\n    echo 123 | cat",
+        "bash\n    set -o errexit -o pipefail\n    echo 123 | cat",
+        "/bin/bash\n    set -euxo pipefail\n    echo 123 | cat",
+        "zsh\n    set -euxo pipefail\n    echo 123 | cat",
+        "bash\n    echo \"a|b\"\n    set -euxo pipefail\n    echo 123 | cat",
+    ] {
+        assert heredoc_sets_pipefail(text)
+    }
+    for text in [
+        "bash\n    echo 123 | cat",
+        "bash\n    echo 123 | cat\n    set -euxo pipefail",
+        "sh\n    set -euxo pipefail\n    echo 123 | cat",
+        "set -euxo pipefail\necho 123 | cat",
+    ] {
+        assert !heredoc_sets_pipefail(text)
+    }
+}
+
+test "Shell: hasPipeline" {
+    assert has_pipeline("foo|bar")
+    for line in [
+        "foobar", "foo || bar", "foo '|' bar", "foo \"|\" bar", "foobar # foo|bar", "'foobar\\\\'", "\"foobar\\\\\"",
+    ] {
+        assert !has_pipeline(line)
+    }
+}

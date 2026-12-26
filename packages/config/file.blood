@@ -1,0 +1,166 @@
+/// Settings from a configuration file.
+namespace config
+
+/// The file with the configuration, if the user has one.
+pub fn find_file() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    for name in [".hadolint.yaml", ".hadolint.yml"] {
+        // Only then the whole path, because finding that takes longer than looking for the file.
+        if is_file(name) && (try std.sys.Fs.resolve(".")) is .Ok(here) { return .Some("$here/$name") }
+    }
+    let paths: Vec<str> = []
+    let home = std.sys.Env.var("HOME")
+    // The XDG directory has to be absolute to count.
+    let shared: Option<str> = .None
+    if std.sys.Env.var("XDG_CONFIG_HOME") is .Some(dir) && dir.starts_with("/") { shared = .Some(dir.clone()) }
+    if shared is .None && home is .Some(dir) { shared = .Some("$dir/.config") }
+    if shared is .Some(dir) {
+        paths.push("$dir/hadolint.yaml")
+        paths.push("$dir/hadolint.yml")
+    }
+    if home is .Some(dir) {
+        for name in ["hadolint.yaml", "hadolint.yml", "config.yaml", "config.yml"] { paths.push("$dir/.hadolint/$name") }
+        paths.push("$dir/.hadolint.yaml")
+        paths.push("$dir/.hadolint.yml")
+    }
+    for path in paths {
+        if is_file(path) { return .Some(path.clone()) }
+    }
+    .None
+}
+
+/// Whether there's something else than a directory, which can be at the end of a link.
+priv fn is_file(path: str) -> bool needs { std.sys.Fs } {
+    match try std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) {
+        .Ok(stat) => !(stat.kind is .Dir)
+        .Err(_) => false
+    }
+}
+
+/// Tells the user what's wrong with a file and how one looks.
+pub fn about_bad_file(path: str, problem: str) -> str {
+    "Error parsing your config file in '$path':\n$problem\n\n$ADVICE"
+}
+
+priv const ADVICE: str = "Hemolint goes on without it. A config file looks like this:\n\nignored:\n  - DL3000\n  - SC1099\noverride:\n  error:\n    - DL3008\ntrustedRegistries:\n  - docker.io\n  - my-company.com\n"
+
+/// Reads the settings in a file, or says why it can't.
+pub fn from_yaml(bytes: [u8]) -> Result<Partial, str> {
+    match move read_document(bytes) {
+        .Ok(doc) => from_document(doc)
+        .Err(message) => .Err(message)
+    }
+}
+
+/// A mapping whose keys that aren't text are left out. Known keys with null for a value
+/// are too, because that's the same as not setting them.
+priv struct Section {
+    names: Vec<str>
+    values: Vec<Value>
+}
+
+priv fn section_of(doc: yaml.Doc, value: Value, expected: str) -> Result<Section, str> {
+    let out = Section { names: [], values: [] }
+    match value {
+        .Map(entries) => {
+            for entry in entries {
+                if value_at(doc, entry.0)? is .Text(name) {
+                    let inside = value_at(doc, entry.1)?
+                    if inside is .Null { continue }
+                    out.names.push(name.clone())
+                    out.values.push(move inside)
+                }
+            }
+            .Ok(out)
+        }
+        other => .Err("expected $expected instead of ${other.type_name()}")
+    }
+}
+
+priv fn Section.get(s: Section, name: str) -> Option<Value> {
+    match s.names.find_index({ n => n == name }) {
+        .Some(i) => .Some(s.values[i].clone())
+        .None => .None
+    }
+}
+
+priv fn from_document(doc: yaml.Doc) -> Result<Partial, str> {
+    let root: Value = match doc.doc_root(0) {
+        .Some(id) => value_at(doc, id)?
+        .None => .Null
+    }
+    let file = section_of(doc, root, "a mapping")?
+    let p = Partial {
+        no_fail: file.switch("no-fail")?,
+        no_color: file.switch("no-color")?,
+        verbose: file.switch("verbose")?,
+    }
+    let formats: Vec<report.Format> = []
+    for name in file.texts(doc, "formats")? { formats.push(format_of(name)?) }
+    if file.get("format") is .Some(value) { formats.push(format_of(text_of(value, "output format")?)?) }
+    p.formats = formats
+    if file.get("override") is .Some(value) {
+        let overrides = section_of(doc, value, "OverrideConfig")?
+        p.error_rules = overrides.texts(doc, "error")?
+        p.warning_rules = overrides.texts(doc, "warning")?
+        p.info_rules = overrides.texts(doc, "info")?
+        p.style_rules = overrides.texts(doc, "style")?
+    }
+    p.ignore_rules = file.texts(doc, "ignored")?
+    p.allowed_registries = sorted(file.texts(doc, "trustedRegistries")?)
+    match file.get("label-schema") {
+        .Some(.Map(entries)) => {
+            let labels: Vec<rules.Label> = []
+            for entry in entries {
+                let name = text_of(value_at(doc, entry.0)?, "!!str")?
+                match label_type_of(text_of(value_at(doc, entry.1)?, "labeltype")?) {
+                    .Some(kind) => labels.push(rules.Label { name, kind })
+                    .None => return .Err("expected labeltype instead of !!str")
+                }
+            }
+            p.label_schema = schema_of(labels)
+        }
+        .Some(other) => return .Err("expected !!map instead of ${other.type_name()}")
+        .None => ()
+    }
+    p.strict_labels = file.switch("strict-labels")?
+    p.disable_ignore_pragma = file.switch("disable-ignore-pragma")?
+    if file.get("failure-threshold") is .Some(value) {
+        match severity_of(text_of(value, "severity")?) {
+            .Some(severity) => p.failure_threshold = .Some(severity)
+            .None => return .Err("expected severity instead of !!str")
+        }
+    }
+    .Ok(p)
+}
+
+priv fn text_of(value: Value, expected: str) -> Result<str, str> {
+    if value is .Text(text) { return .Ok(text.clone()) }
+    .Err("expected $expected instead of ${value.type_name()}")
+}
+
+priv fn Section.switch(s: Section, name: str) -> Result<Option<bool>, str> {
+    match s.get(name) {
+        .Some(.Bool(on)) => .Ok(.Some(on))
+        .Some(other) => .Err("expected !!bool instead of ${other.type_name()}")
+        .None => .Ok(.None)
+    }
+}
+
+priv fn Section.texts(s: Section, doc: yaml.Doc, name: str) -> Result<Vec<str>, str> {
+    let out: Vec<str> = []
+    match s.get(name) {
+        .Some(.List(items)) => {
+            for item in items { out.push(text_of(value_at(doc, item)?, "!!str")?) }
+        }
+        .Some(other) => return .Err("expected !!seq instead of ${other.type_name()}")
+        .None => ()
+    }
+    .Ok(out)
+}
+
+priv fn format_of(name: str) -> Result<report.Format, str> {
+    match report.Format.of_name(name) {
+        .Some(f) => .Ok(f)
+        .None => .Err("expected output format instead of !!str")
+    }
+}

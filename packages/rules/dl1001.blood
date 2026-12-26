@@ -1,0 +1,10 @@
+/// DL1001: inline ignore pragmas. Off unless its severity is overridden.
+namespace rules
+
+pub fn dl1001(d: Dockerfile) -> Vec<Finding> {
+    Problem {
+        code: "DL1001",
+        severity: .Ignore,
+        message: "Please refrain from using inline ignore pragmas `# hadolint ignore=DLxxxx`.",
+    }.where_step(d.steps) { s => s.instruction is .Comment(text) && ignored_rules(text, .Line) is .Some(_) }
+}

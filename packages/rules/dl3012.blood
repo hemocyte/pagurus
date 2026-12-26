@@ -1,0 +1,22 @@
+/// DL3012: more than one `HEALTHCHECK` in a stage.
+namespace rules
+
+pub fn dl3012(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem { code: "DL3012", severity: .Error, message: "Multiple `HEALTHCHECK` instructions" }
+    repeated(d.steps, problem) { i => i is .Healthcheck(_) }
+}
+
+/// A finding for each instruction of a kind after the first in its stage.
+pub fn repeated(steps: Vec<Step>, problem: Problem, wanted: dockerfile.Instruction -> bool from { wanted }) -> Vec<Finding> {
+    let out: Vec<Finding> = []
+    let seen = false
+    for s in steps {
+        if s.instruction is .From(_) {
+            seen = false
+        } else if wanted(s.instruction) {
+            if seen { out.push(problem.at(s.line)) }
+            seen = true
+        }
+    }
+    out
+}

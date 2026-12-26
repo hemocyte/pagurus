@@ -1,0 +1,95 @@
+/// `RUN <<EOF bash`, a here document that is the script of a shell.
+///
+/// The parser gives the text of such a `RUN` as a line with the shell and then the
+/// body.
+namespace rules
+
+pub const NON_POSIX_SHELLS: [str; 3] = ["pwsh", "powershell", "cmd"]
+
+/// The shell a here document is for, by the name of its program, and its lines.
+priv fn heredoc_shell(text: str) -> Option<(str, Vec<str>)> {
+    let (shell, body) = heredoc_program(text)?
+    let lines = lines_of(text[body..].clone())
+    .Some((shell, lines))
+}
+
+/// The shell a here document is for and where its lines start.
+priv fn heredoc_program(text: str) -> Option<(str, u64)> {
+    let end = text.find_sub_in(0, text.len(), "\n")?
+    if end + 1 == text.len() { return .None }
+    let line = strip(text[..end])
+    let shell = base_name(line)
+    if is_any_of(shell, ["bash", "sh", "dash", "ash", "zsh", "ksh"]) { .Some((shell.to_owned(), end + 1)) } else { .None }
+}
+
+/// The path of the shell to check a script as, if it says so itself. ShellCheck
+/// can't check zsh scripts.
+pub fn heredoc_dialect(text: str) -> Option<str> {
+    let (shell, _) = heredoc_program(text)?
+    if shell == "zsh" { .None } else { .Some("/bin/$shell") }
+}
+
+/// Whether a here document turns on `pipefail` before its first pipe.
+pub fn heredoc_sets_pipefail(text: str) -> bool {
+    match heredoc_shell(text) {
+        .Some((shell, lines)) => {
+            if shell == "sh" || shell == "dash" { return false }
+            let sets = lines.find_index(enables_pipefail)
+            let pipes = lines.find_index(has_pipeline)
+            sets is .Some(set) && pipes is .Some(pipe) && set < pipe
+        }
+        .None => false
+    }
+}
+
+/// Whether a line is a `set` with `-o pipefail`, in any of the ways to write that.
+priv fn enables_pipefail(line: str) -> bool {
+    let args = words(line)
+    if args.is_empty() || args[0] != "set" { return false }
+    let at: u64 = 1
+    while at < args.len() {
+        let flag = args[at]
+        if flag.starts_with("--") && flag.len() == 2 { return false }
+        if !flag.starts_with("-") { return false }
+        // What follows the `o`: the name of the option, unless it's the next word.
+        let name: Option<str> = .None
+        if !flag.starts_with("--") && flag.find_sub_in(0, flag.len(), "o") is .Some(o) { name = .Some(flag[o + 1..].clone()) }
+        if name is .Some(option) {
+            if option.is_empty() {
+                at += 1
+                if at < args.len() && args[at] == "pipefail" { return true }
+            } else if option == "pipefail" {
+                return true
+            }
+        }
+        at += 1
+    }
+    false
+}
+
+/// Whether a line has a `|` that isn't quoted, in a comment or part of `||`.
+priv fn has_pipeline(line: str) -> bool {
+    let chars = [c for c: u32 in line.chars()]
+    let quote: u32 = 0
+    let boundary = true
+    let at: u64 = 0
+    while at < chars.len() {
+        let c = chars[at]
+        if quote != 0 {
+            if c == quote { quote = 0 }
+            boundary = false
+        } else if c == '\'' || c == '"' {
+            quote = c
+        } else if c == '#' && boundary {
+            return false
+        } else if c == '|' {
+            if !is_at(chars, at + 1, '|') { return true }
+            at += 1
+            boundary = false
+        } else {
+            boundary = c == ' ' || c == '\t'
+        }
+        at += 1
+    }
+    false
+}

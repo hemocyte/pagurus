@@ -1,0 +1,18 @@
+// Converted by scripts/port-tests from DL4000Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL4000: has deprecated maintainer" {
+    check_catches("DL4000", "FROM busybox\nMAINTAINER hudu@mail.com")
+}
+
+test "DL4000: has maintainer" {
+    check_catches("DL4000", "FROM debian\nMAINTAINER Lukas")
+}
+
+test "DL4000: has maintainer first" {
+    check_catches("DL4000", "MAINTAINER Lukas\nFROM DEBIAN")
+}
+
+test "DL4000: has no maintainer" {
+    check_catches_not("DL4000", "FROM debian")
+}

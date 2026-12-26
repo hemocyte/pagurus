@@ -1,0 +1,16 @@
+// Converted by scripts/port-tests from DL3023Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3023: warn on copying from your the same FROM" {
+    check_catches("DL3023", lines(["FROM node as foo", "COPY --from=foo bar ."]))
+}
+
+test "DL3023: don't warn on copying from other sources" {
+    check_catches_not("DL3023", lines([
+        "FROM scratch as build",
+        "RUN foo",
+        "FROM node as run",
+        "COPY --from=build foo .",
+        "RUN baz",
+    ]))
+}

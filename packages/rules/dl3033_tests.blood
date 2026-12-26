@@ -1,0 +1,79 @@
+// Converted by scripts/port-tests from DL3033Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3033: not ok without yum version pinning" {
+    check_catches("DL3033", "RUN yum install -y tomcat && yum clean all")
+    check_on_build_catches("DL3033", "RUN yum install -y tomcat && yum clean all")
+}
+
+test "DL3033: ok with yum version pinning" {
+    check_catches_not("DL3033", "RUN yum install -y tomcat-9.2 && yum clean all")
+    check_catches_not("DL3033", "RUN bash -c `# not even a yum command`")
+    check_on_build_catches_not("DL3033", "RUN yum install -y tomcat-9.2 && yum clean all")
+    check_on_build_catches_not("DL3033", "RUN bash -c `# not even a yum command`")
+}
+
+test "DL3033: ok with yum version pinning - version contains epoch" {
+    check_catches_not("DL3033", "RUN yum install -y openssl-1:1.1.1k")
+    check_on_build_catches_not("DL3033", "RUN yum install -y openssl-1:1.1.1k")
+}
+
+test "DL3033: ok with yum version pinning - package name contains `-`" {
+    check_catches_not("DL3033", "RUN yum install -y rpm-sign-4.16.1.3")
+    check_on_build_catches_not("DL3033", "RUN yum install -y rpm-sign-4.16.1.3")
+}
+
+test "DL3033: ok with yum version pinning - package name contains `-` and `+`" {
+    check_catches_not("DL3033", "RUN yum install -y gcc-c++-1.1.1")
+    check_on_build_catches_not("DL3033", "RUN yum install -y gcc-c++-1.1.1")
+}
+
+test "DL3033: not ok without yum version pinning - modules" {
+    check_catches("DL3033", "RUN yum module install -y tomcat && yum clean all")
+    check_on_build_catches("DL3033", "RUN yum module install -y tomcat && yum clean all")
+}
+
+test "DL3033: ok with yum version pinning - modules" {
+    check_catches_not("DL3033", "RUN yum module install -y tomcat:9 && yum clean all")
+    check_catches_not("DL3033", "RUN bash -c `# not even a yum command`")
+    check_on_build_catches_not("DL3033", "RUN yum module install -y tomcat:9 && yum clean all")
+    check_on_build_catches_not("DL3033", "RUN bash -c `# not even a yum command`")
+}
+
+test "DL3033: ok with version as variable - braced" {
+    check_catches_not("DL3033", lines([
+        "ENV version=2.51.0-2.fc42",
+        "RUN yum -y install git-core-$${version}",
+    ]))
+}
+
+test "DL3033: ok with version as arg - unbraced" {
+    check_catches_not("DL3033", lines(["ARG version=2.51.0-2.fc42", "RUN yum -y install git-core-$$version"]))
+}
+
+test "DL3033: ok with version as arg - different stages" {
+    check_catches_not("DL3033", lines([
+        "FROM fedora:fc42 AS build",
+        "ARG version=2.51.0-2.fc42",
+        "FROM fedora:fc42",
+        "RUN yum -y install git-core-$${version}",
+    ]))
+}
+
+test "DL3033: ok with version as env - different stages, reused stage" {
+    check_catches_not("DL3033", lines([
+        "FROM fedora:fc42 AS build",
+        "ENV version=2.51.0-2.fc42",
+        "FROM build",
+        "RUN yum -y install git-core-$${version}",
+    ]))
+}
+
+test "DL3033: not ok with version as variable - different stages, new stage" {
+    check_catches("DL3033", lines([
+        "FROM fedora:fc42 AS build",
+        "ENV version=2.51.0-2.fc42",
+        "FROM fedora:fc42",
+        "RUN yum -y install git-core-$${version}",
+    ]))
+}

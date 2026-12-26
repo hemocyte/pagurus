@@ -1,0 +1,11 @@
+Package {
+    name: "rules"
+    version: "0.1.0" // x-release-please-version
+    caps: []
+    deps: [
+        Dep { name: "dockerfile", source: .Workspace },
+        Dep { name: "limulus", source: .Git { url: "https://github.com/mschieller/limulus.git", tag: "v0.1.0", path: "packages/limulus" } },
+        Dep { name: "shell", source: .Git { url: "https://github.com/mschieller/limulus.git", tag: "v0.1.0", path: "packages/shell" } },
+        Dep { name: "unicode", source: .Git { url: "https://github.com/mschieller/limulus.git", tag: "v0.1.0", path: "packages/unicode" } },
+    ]
+}

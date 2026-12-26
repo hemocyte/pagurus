@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Runs every check from a clean checkout, and ends with a summary.
+
+    scripts/check           about ten minutes
+    scripts/check --quick   a minute or two, for daily work
+    scripts/check --job 2/4 the second of four jobs that together do what scripts/check does
+    scripts/check --more N  also N random changes of Dockerfiles, 4000 at a time
+
+The downloads and the build run at the same time. The rest use every processor, so they run one by
+one. The full output is in .tools/log.
+"""
+import argparse, os, pathlib, shutil, subprocess, sys, time
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+LOG = ROOT / ".tools/log"
+SNIPPETS = ROOT / ".tools/corpus/snippets"
+# The Blood installer uses ~/.blood/bin, for when that isn't in PATH.
+ENV = {**os.environ, "PATH": f"{os.environ.get('PATH', '')}:{pathlib.Path.home() / '.blood/bin'}"}
+# The exit status of a step that didn't run, because something optional isn't there.
+SKIPPED = 77
+# These have most of the work, so each job does a part of them. The other steps go to one job each.
+SPLIT = ("Dockerfiles", "changed Dockerfiles")
+results = []
+
+
+def step(name, *command):
+    """Runs one command and prints the last lines it wrote. Whether it worked."""
+    start = time.monotonic()
+    done = subprocess.run(command, cwd=ROOT, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    (LOG / f"{name.replace(' ', '-')}.txt").write_text(done.stdout)
+    lines = [x for x in done.stdout.splitlines() if x.strip()]
+    result = {0: "ok", SKIPPED: "skipped"}.get(done.returncode, "FAILED")
+    kept = lines[-40:] if result == "FAILED" else [x for x in lines[-20:] if " explained by " in x or x.startswith("|") or x == lines[-1]]
+    print(f"{result:7} {name} ({time.monotonic() - start:.0f} s)", *kept, sep="\n         ", flush=True)
+    results.append((name, result))
+    return result != "FAILED"
+
+
+def together(*steps):
+    """Runs lists of steps next to each other, each list in order until one fails."""
+    with ThreadPoolExecutor() as pool:
+        return all(list(pool.map(lambda some: all(step(*s) for s in some), steps)))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--job", metavar="I/N")
+    parser.add_argument("--more", type=int, default=0, metavar="N")
+    options = parser.parse_args()
+    if not shutil.which("blood", path=ENV["PATH"]):
+        sys.exit("check: Blood 0.0.23 is needed, and `blood` is not in PATH or ~/.blood/bin")
+    LOG.mkdir(parents=True, exist_ok=True)
+    # Everything else needs these, which don't need each other.
+    ready = together(
+        [("setup", "scripts/setup"), ("snippets", "scripts/port-tests", "--snippets", SNIPPETS)],
+        [("corpus", "scripts/fetch-corpus")],
+        [("build", "scripts/build")],
+    )
+    steps = [
+        ("types", "blood", "check"),
+        ("lint", "blood", "lint"),
+        ("tests", "blood", "test"),
+        ("version", "scripts/check-version"),
+        ("workflows", "scripts/check-workflows"),
+        ("upstream tests", "scripts/port-tests", "--check"),
+        ("program", "scripts/test-program"),
+        ("extreme Dockerfiles", "scripts/test-limits", "--no-build"),
+        ("command lines and files", "scripts/compare", "--cases"),
+    ]
+    if options.quick:
+        steps += [
+            ("Dockerfiles", "scripts/compare", "--held-out", "--part", "1/8"),
+            ("changed Dockerfiles", "scripts/compare", "--mutate", "300"),
+        ]
+    else:
+        steps += [
+            ("Dockerfiles", "scripts/compare", "--held-out"),
+            ("changed Dockerfiles", "scripts/compare", "--mutate", "8000"),
+            ("shell parser", "scripts/compare-shell", "--mutate", "5000"),
+            ("a new clone", "scripts/test-clone"),
+            ("speed", "scripts/benchmark", "--no-build"),
+        ]
+        for i in range(0, options.more, 4000):
+            seed = str(1000 + i // 4000)
+            steps.append((f"changed Dockerfiles with seed {seed}", "scripts/compare", "--mutate", str(min(4000, options.more - i)), "--seed", seed))
+        if options.job:
+            job, jobs = map(int, options.job.split("/"))
+            whole = [s for s in steps if s[0] not in SPLIT]
+            steps = [(*s, "--part", options.job) for s in steps if s[0] in SPLIT] + whole[job - 1 :: jobs]
+    if ready:
+        for name, *command in steps:
+            step(name, *command)
+    named = lambda wanted: [name for name, result in results if result == wanted]
+    failed, skipped = named("FAILED"), named("skipped")
+    print(f"\n{len(named('ok'))} of {len(results)} steps passed" + (f". Skipped: {', '.join(skipped)}" if skipped else "")
+          + (f". Failed: {', '.join(failed)}" if failed else ""))
+    if not ready:
+        print("The rest didn't run, because it needs the ones that failed.")
+    return 1 if failed else 0
+
+
+sys.exit(main())

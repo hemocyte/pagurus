@@ -1,0 +1,78 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "analysis"
+      url: "https://github.com/mschieller/limulus.git"
+      version: "0.1.0"
+      commit: "eccb1e6d61f51fa828c67d21357586faaaa15cd0"
+      hash: "blake3:e9ddc4071671c4db08a6f85f03dcba655184016a5f26e9f180d65d4cff28d46c"
+      path: "packages/analysis"
+      deps: ["posix_regex", "shell"]
+    }
+    LockedDep {
+      name: "checks"
+      url: "https://github.com/mschieller/limulus.git"
+      version: "0.1.0"
+      commit: "eccb1e6d61f51fa828c67d21357586faaaa15cd0"
+      hash: "blake3:3e651ea4fdcb56c3fc0bb39510ce523f0194d344afd5501be3c201e8f8ee3cd9"
+      path: "packages/checks"
+      deps: ["analysis", "posix_regex", "shell", "unicode"]
+    }
+    LockedDep {
+      name: "limulus"
+      url: "https://github.com/mschieller/limulus.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.1.0"
+      commit: "eccb1e6d61f51fa828c67d21357586faaaa15cd0"
+      hash: "blake3:90f08b3d3014418d80c823f0101e195ce7e6714dbf2953e186dc0cfcbe6048b9"
+      path: "packages/limulus"
+      deps: ["analysis", "checks", "shell"]
+    }
+    LockedDep {
+      name: "posix_regex"
+      url: "https://github.com/mschieller/limulus.git"
+      version: "0.1.0"
+      commit: "eccb1e6d61f51fa828c67d21357586faaaa15cd0"
+      hash: "blake3:fed9119833a8ec618f5732618e28232798fe313c7560a65b8c5bd84f1668bc76"
+      path: "packages/posix_regex"
+    }
+    LockedDep {
+      name: "shell"
+      url: "https://github.com/mschieller/limulus.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.1.0"
+      commit: "eccb1e6d61f51fa828c67d21357586faaaa15cd0"
+      hash: "blake3:f94b800cf3f1a98b9ffd9439dbd4c2968b96cc7ab1d2ccd6c58228c79567b5b4"
+      path: "packages/shell"
+      deps: ["posix_regex", "unicode"]
+    }
+    LockedDep {
+      name: "unicode"
+      url: "https://github.com/mschieller/limulus.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.1.0"
+      commit: "eccb1e6d61f51fa828c67d21357586faaaa15cd0"
+      hash: "blake3:e3b8101588f6acb370723296cb7f375a8ba0befc0bab1a03e932c66bb357c1d9"
+      path: "packages/unicode"
+    }
+    LockedDep {
+      name: "verify"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.23"
+      commit: "f3fc22cb0beab5bef698feaf274a7d472deb61af"
+      hash: "blake3:7f1213f55720b3b0205d1ee4b18657644a33faf885cdbeb1ea8a20c04e422ead"
+      path: "pkg/verify"
+      test_only: true
+    }
+    LockedDep {
+      name: "yaml"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.23"
+      commit: "f3fc22cb0beab5bef698feaf274a7d472deb61af"
+      hash: "blake3:1d23d2e0090ffb03f2e4fc0da914c59ab1691e1d32b998bc519439b55ebe5f2c"
+      path: "pkg/yaml"
+    }
+  ]
+}

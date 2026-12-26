@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""Compares the speed, memory and size of hadolint and Hemolint on the same Dockerfiles.
+
+    scripts/benchmark                   prints the table that's in the README
+    scripts/benchmark --write           also puts it in the README, and the chart in docs/
+    scripts/benchmark --against FILE    also measures another build of Hemolint
+
+Use a computer that does nothing else. The programs take turns, and times are the median of
+several runs, and so is the most memory that they used. That takes GNU time in /usr/bin/time.
+The Dockerfiles come from corpus/dockerfiles.tsv, without the ones that are set aside. It fails if
+the programs don't find the same, but never because of the speed.
+"""
+import argparse, datetime, os, pathlib, platform, re, resource, statistics, subprocess, sys, time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts/lib"))
+import versions
+
+HADOLINT = ROOT / ".tools/bin/hadolint"
+HEMOLINT = ROOT / "build/hemolint"
+PLACE = ROOT / ".tools/corpus/real"
+FLAGS = ["--no-color", "-f", "json"]
+# Nothing from the user's own configuration, and UTF-8 output.
+ENV = {"LC_ALL": "en_US.UTF-8" if platform.system() == "Darwin" else "C.UTF-8", "HOME": "/nonexistent", "PATH": "/usr/bin:/bin"}
+QUIET = [(os.POSIX_SPAWN_OPEN, n, "/dev/null", os.O_RDWR, 0) for n in (0, 1, 2)]
+ALL = os.sched_getaffinity(0)
+ONE = {max(ALL)}
+
+
+def run(program, files, processors=ALL):
+    """Milliseconds until it's done and of processor time, and the most memory in MiB."""
+    # The program may use the same processors as this one.
+    os.sched_setaffinity(0, processors)
+    # A processor that saves power is slow at first, which would triple the time of a small Dockerfile.
+    start = time.perf_counter()
+    while time.perf_counter() - start < 0.01:
+        pass
+    start = time.perf_counter()
+    child = os.posix_spawn(program, [str(program), *FLAGS, *files], ENV, file_actions=QUIET)
+    _, _, used = os.wait4(child, 0)
+    took = time.perf_counter() - start
+    os.sched_setaffinity(0, ALL)
+    return took * 1000, (used.ru_utime + used.ru_stime) * 1000, used.ru_maxrss / 1024
+
+
+def memory(program, files):
+    """MiB, for a program that needs less than this one. A process counts the memory of the one that
+    starts it too, so that has to be small."""
+    done = subprocess.run(["/usr/bin/time", "--format", "%M", program, *FLAGS, *files], env=ENV,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    return int(done.stderr.split()[-1]) / 1024
+
+
+def answer(program, files):
+    done = subprocess.run([program, *FLAGS, *files], env=ENV, capture_output=True)
+    return done.returncode, done.stdout
+
+
+def measure(ways, files, times):
+    """For each way of running a program, the median times and the memory."""
+    runs = {name: [] for name in ways}
+    for _ in range(times):
+        for name, (program, processors) in ways.items():
+            runs[name].append(run(program, files, processors))
+    own = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+    found = {}
+    for name, (program, processors) in ways.items():
+        middle = [statistics.median(values) for values in zip(*runs[name])]
+        found[name] = {"time": middle[0], "processor": middle[1], "memory": middle[2] if middle[2] > own * 1.5 else memory(program, files)}
+    return found
+
+
+def number(value, unit):
+    if unit == "ms" and value >= 1000:
+        value, unit = value / 1000, "s"
+    return f"{value:.{0 if value >= 100 else 1 if value >= 10 else 2 if unit != 'MiB' else 1}f} {unit}"
+
+
+def times(ratio):
+    return f"{ratio:.0f}" if ratio >= 10 else f"{ratio:.1f}"
+
+
+def compared(old, new, better, worse):
+    return f"{times(old / new)}x {better}" if old >= new else f"{times(new / old)}x {worse}"
+
+
+def system():
+    cpu = re.search(r"model name\s*: (.*)", pathlib.Path("/proc/cpuinfo").read_text()) if platform.system() == "Linux" else None
+    cpu = re.sub(r"\((R|TM)\)| CPU| @.*", "", cpu[1]) if cpu else platform.processor()
+    name = platform.freedesktop_os_release()["PRETTY_NAME"] if platform.system() == "Linux" else platform.platform()
+    return cpu, os.cpu_count(), name
+
+
+def chart(panels, dark):
+    """Bars for a few cases, each with its own scale from zero. It has a background of its own, since
+    not every viewer picks the one for its mode."""
+    back, edge, ink, old, new = ("#0d1117", "#3d444d", "#f0f6fc", "#8b949e", "#4c9dff") if dark else ("#ffffff", "#d1d9e0", "#1f2328", "#6e7781", "#0969da")
+    left, widest, bar, y, parts = 212, 380, 22, 20, []
+    for title, bars in panels:
+        parts.append(f'<text x="24" y="{y + 16}" font-size="16" font-weight="600">{title}</text>')
+        y += 30
+        most = max(value for _, value in bars)
+        for name, value in bars:
+            length = max(4, value / most * widest)
+            ours = name.startswith("Hemolint")
+            weight = ' font-weight="600"' if ours else ""
+            parts.append(f'<text x="{left - 12}" y="{y + 16}" text-anchor="end"{weight}>{name}</text>')
+            parts.append(f'<path d="M{left} {y}h{length - 4:.1f}a4 4 0 0 1 4 4v{bar - 8}a4 4 0 0 1 -4 4h-{length - 4:.1f}z" fill="{new if ours else old}"/>')
+            parts.append(f'<text x="{left + length + 10:.1f}" y="{y + 16}"{weight}>{number(value, "ms")}</text>')
+            y += bar + 8
+        y += 14
+    height = y - 2
+    said = ". ".join(f"{title}: " + ", ".join(f"{name.replace(',', ' with')} {number(value, 'ms')}" for name, value in bars) for title, bars in panels)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 {height}" width="720" height="{height}" role="img" aria-label="{said}" '
+            f'font-family="system-ui, -apple-system, \'Segoe UI\', Helvetica, Arial, sans-serif" font-size="15" fill="{ink}">\n'
+            f'<rect x="0.5" y="0.5" width="719" height="{height - 1}" rx="8" fill="{back}" stroke="{edge}"/>\n' + "\n".join(parts) + "\n</svg>\n"), said
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--no-build", action="store_true")
+    parser.add_argument("--write", action="store_true")
+    parser.add_argument("--against", type=pathlib.Path, metavar="FILE")
+    options = parser.parse_args()
+    if not options.no_build:
+        subprocess.run([ROOT / "scripts/build"], check=True, stdout=subprocess.DEVNULL)
+    if os.getloadavg()[0] > 0.5:
+        print("benchmark: this computer is busy, so the times may be too high", file=sys.stderr)
+    hemolint = {"Hemolint": HEMOLINT, **({"other Hemolint": options.against.resolve(strict=True)} if options.against else {})}
+    os.chdir(PLACE)
+
+    held = set((ROOT / "corpus/held-out.txt").read_text().split())
+    names = [n for n in (x.split("\t")[0] for x in (ROOT / "corpus/dockerfiles.tsv").read_text().splitlines()[1:]) if n not in held]
+    lines = lambda name: (PLACE / name).read_bytes().count(b"\n")
+    size = lambda name: (PLACE / name).stat().st_size
+    scripts = lambda name: sum(line.lstrip().upper().startswith(b"RUN ") for line in (PLACE / name).read_bytes().splitlines())
+    names.sort(key=lambda n: (size(n), n))
+    small, typical, most, many = names[len(names) // 20], names[len(names) // 2], max(names, key=scripts), names[::8]
+
+    for files in [small], [typical], [most], many:
+        if len({answer(program, files) for program in (HADOLINT, *hemolint.values())}) != 1:
+            sys.exit(f"benchmark: the programs don't give the same findings for {' '.join(files[:3])}")
+
+    about = lambda what, files: f"{what}, {sum(map(lines, files)):,} line{'s' if sum(map(lines, files)) != 1 else ''} and {sum(map(scripts, files)):,} `RUN`"
+    every = lambda processors=ALL, name="": {f"{n}{name}": (p, processors) for n, p in (("hadolint", HADOLINT), *hemolint.items())}
+    results = {
+        about("A small Dockerfile", [small]): measure(every(), [small], 60),
+        about("A typical Dockerfile", [typical]): measure(every(), [typical], 40),
+        about("The Dockerfile with the most scripts", [most]): measure(every(), [most], 7),
+        about(f"{len(many)} Dockerfiles", many): measure({**every(ONE, ", one processor"), **every()}, many, 3),
+    }
+
+    rows = []
+    for title, found in results.items():
+        for name, of in found.items():
+            if name.startswith("hadolint"):
+                continue
+            _, _, how = name.partition(", ")
+            base = found[f"hadolint, {how}" if how else "hadolint"]
+            build = "" if name.startswith("Hemolint") else " (other build)"
+            for key, label, unit, words in (("time", "Time", "ms", ("faster", "slower")), ("processor", "Processor time", "ms", ("less", "more")),
+                                            ("memory", "Memory", "MiB", ("less", "more"))):
+                rows.append((title, f"{label}{f', {how}' if how else ''}{build}", number(base[key], unit), number(of[key], unit), compared(base[key], of[key], *words)))
+                title = ""
+    title = "Size of the program"
+    for name, program in hemolint.items():
+        sizes = [p.stat().st_size / (1 << 20) for p in (HADOLINT, program)]
+        rows.append((title, "" if name == "Hemolint" else "(other build)", *(number(x, "MiB") for x in sizes), compared(*sizes, "smaller", "larger")))
+        title = ""
+    table = ["| Dockerfiles | | hadolint | Hemolint | Hemolint is |", "| --- | --- | ---: | ---: | ---: |", *("| " + " | ".join(row) + " |" for row in rows)]
+    table = [line.replace("|  |", "| |").replace("|  |", "| |") for line in table]
+
+    # Whether the cases above are typical, and where Hemolint gains the least.
+    alone = lambda program, name: statistics.median(run(program, [name])[0] for _ in range(3))
+    gains = sorted(alone(HADOLINT, name) / alone(HEMOLINT, name) for name in many[::2])
+    cpu, count, name = system()
+    blood = re.search(r'toolchain: "(.*?)"', (ROOT / "workspace.blood").read_text())[1]
+    after = [
+        f"Checking {len(gains)} of them one by one was {times(gains[0])} to {times(gains[-1])} times as fast with Hemolint, with a median of {times(statistics.median(gains))}.",
+        "",
+        f"Measured on {datetime.date.today():%Y-%m-%d} on an {cpu} with {count} cores and {name}. hadolint is the official program of release 2.17.0,"
+        f" and Hemolint {versions.current()} was built with Blood {blood} in the same way as the released programs. Both ran with `{' '.join(FLAGS)}`.",
+    ]
+    print(*table, "", *after, sep="\n")
+
+    if options.write:
+        picked = []
+        for (title, found), shown in zip(results.items(), (False, True, True, True)):
+            if shown:
+                names = [n for n in found if not n.startswith("other")]
+                picked.append((title.replace("`", ""), [({"Hemolint": f"Hemolint, {count} processors", "hadolint": f"hadolint, {count} processors"}.get(n, n) if len(names) > 2 else n, found[n]["time"]) for n in names]))
+        for mode in "light", "dark":
+            drawn, said = chart(picked, mode == "dark")
+            (ROOT / f"docs/speed-{mode}.svg").write_text(drawn)
+        picture = [
+            "<picture>",
+            '  <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">',
+            f'  <img src="docs/speed-light.svg" width="720" alt="Time to check Dockerfiles. {said}.">',
+            "</picture>",
+        ]
+        readme = ROOT / "README.md"
+        text = "\n".join([*picture, "", *table, "", *after])
+        new, found = re.subn(r"(?s)(<!-- benchmark -->\n).*?(<!-- /benchmark -->)", lambda m: f"{m[1]}{text}\n{m[2]}", readme.read_text())
+        if found != 1:
+            sys.exit("benchmark: the README has no place for the table")
+        readme.write_text(new)
+
+
+main()

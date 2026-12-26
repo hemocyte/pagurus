@@ -1,0 +1,46 @@
+// Converted by scripts/port-tests from DL3057Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3057: warn with no HEALTHCHECK instructions" {
+    check_catches("DL3057", "FROM scratch\n")
+}
+
+test "DL3057: ok when HEALTHCHECK is explicitly disabled" {
+    check_catches_not("DL3057", lines(["FROM scratch", "HEALTHCHECK NONE"]))
+}
+
+test "DL3057: ok with one HEALTHCHECK instruction" {
+    check_catches_not("DL3057", lines(["FROM scratch", "HEALTHCHECK CMD /bin/bla"]))
+}
+
+test "DL3057: ok with inheriting HEALTHCHECK instruction" {
+    check_catches_not("DL3057", lines(["FROM scratch AS base", "HEALTHCHECK CMD /bin/bla", "FROM base"]))
+}
+
+test "DL3057: ok with ending inheritance chain with HEALTCHECK" {
+    check_catches_not("DL3057", lines([
+        "FROM scratch AS base1",
+        "FROM base1 AS base2",
+        "FROM base2 AS base3",
+        "FROM base3 AS end",
+        "HEALTHCHECK NONE",
+    ]))
+}
+
+test "DL3057: warn when inheritance chain bifurcates" {
+    check_catches("DL3057", lines([
+        "FROM scratch AS base1",
+        "FROM base1 AS base2",
+        "FROM base2 AS base3.1",
+        "FROM base2 AS base3.2",
+        "",
+        "FROM base3.1 AS end1",
+        "HEALTHCHECK NONE",
+        "",
+        "FROM base3.2 AS end2",
+    ]))
+}
+
+test "DL3057: warn when not inheriting with no HEALTHCHECK instruction" {
+    check_catches("DL3057", lines(["FROM scratch AS base", "HEALTHCHECK CMD /bin/bla", "FROM scratch"]))
+}

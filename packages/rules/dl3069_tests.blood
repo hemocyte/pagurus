@@ -1,0 +1,117 @@
+// Converted by scripts/port-tests from DL3069Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3069: pinned requirements are accepted caret constraint" {
+    check_catches_not("DL3069", "RUN composer require vendor/package:^4.2")
+    check_on_build_catches_not("DL3069", "RUN composer require vendor/package:^4.2")
+}
+
+test "DL3069: pinned requirements are accepted tilde constraint" {
+    check_catches_not("DL3069", "RUN composer require vendor/package:~4.2")
+    check_on_build_catches_not("DL3069", "RUN composer require vendor/package:~4.2")
+}
+
+test "DL3069: pinned requirements are accepted exact version" {
+    check_catches_not("DL3069", "RUN composer require vendor/package:4.5.0")
+    check_on_build_catches_not("DL3069", "RUN composer require vendor/package:4.5.0")
+}
+
+test "DL3069: pinned requirements are accepted version as a separate argument" {
+    check_catches_not("DL3069", "RUN composer require vendor/package 4.5.0")
+    check_on_build_catches_not("DL3069", "RUN composer require vendor/package 4.5.0")
+}
+
+test "DL3069: pinned requirements are accepted stability-qualified version" {
+    check_catches_not("DL3069", "RUN composer require vendor/package:4.5@dev")
+    check_on_build_catches_not("DL3069", "RUN composer require vendor/package:4.5@dev")
+}
+
+test "DL3069: pinned requirements are accepted dev branch pinned to a commit" {
+    check_catches_not("DL3069", "RUN composer require vendor/package:dev-master#2eb0c0978d290a1c45346a1955188929cb4e5db7")
+    check_on_build_catches_not("DL3069", "RUN composer require vendor/package:dev-master#2eb0c0978d290a1c45346a1955188929cb4e5db7")
+}
+
+test "DL3069: update subcommand is checked too update with a constraint is pinned" {
+    check_catches_not("DL3069", "RUN composer update vendor/package:^4.2")
+    check_on_build_catches_not("DL3069", "RUN composer update vendor/package:^4.2")
+}
+
+test "DL3069: update subcommand is checked too update without a constraint is flagged" {
+    check_catches("DL3069", "RUN composer update vendor/package")
+    check_on_build_catches("DL3069", "RUN composer update vendor/package")
+}
+
+test "DL3069: unpinned requirements are flagged no constraint" {
+    check_catches("DL3069", "RUN composer require vendor/package")
+    check_on_build_catches("DL3069", "RUN composer require vendor/package")
+}
+
+test "DL3069: unpinned requirements are flagged wildcard constraint" {
+    check_catches("DL3069", "RUN composer require vendor/package:*")
+    check_on_build_catches("DL3069", "RUN composer require vendor/package:*")
+}
+
+test "DL3069: unpinned requirements are flagged one pinned and one unpinned package" {
+    check_catches("DL3069", "RUN composer require vendor/a:^1.0 vendor/b")
+    check_on_build_catches("DL3069", "RUN composer require vendor/a:^1.0 vendor/b")
+}
+
+test "DL3069: multiple packages all pinned" {
+    check_catches_not("DL3069", "RUN composer require vendor/a:^1.0 vendor/b:~2.3")
+    check_on_build_catches_not("DL3069", "RUN composer require vendor/a:^1.0 vendor/b:~2.3")
+}
+
+test "DL3069: flags do not affect detection leading --dev flag with a pinned package" {
+    check_catches_not("DL3069", "RUN composer require --dev vendor/package:^4.2")
+    check_on_build_catches_not("DL3069", "RUN composer require --dev vendor/package:^4.2")
+}
+
+test "DL3069: flags do not affect detection leading --dev flag with an unpinned package" {
+    check_catches("DL3069", "RUN composer require --dev vendor/package")
+    check_on_build_catches("DL3069", "RUN composer require --dev vendor/package")
+}
+
+test "DL3069: alternative name/version separators are accepted equals separator" {
+    check_catches_not("DL3069", "RUN composer require vendor/package=4.5.0")
+    check_on_build_catches_not("DL3069", "RUN composer require vendor/package=4.5.0")
+}
+
+test "DL3069: alternative name/version separators are accepted space separator within a single quoted argument" {
+    check_catches_not("DL3069", "RUN composer require \"vendor/package 4.5.0\"")
+    check_on_build_catches_not("DL3069", "RUN composer require \"vendor/package 4.5.0\"")
+}
+
+test "DL3069: the global modifier is supported global require with a constraint is pinned" {
+    check_catches_not("DL3069", "RUN composer global require vendor/package:^4.2")
+    check_on_build_catches_not("DL3069", "RUN composer global require vendor/package:^4.2")
+}
+
+test "DL3069: the global modifier is supported global require without a constraint is flagged" {
+    check_catches("DL3069", "RUN composer global require vendor/package")
+    check_on_build_catches("DL3069", "RUN composer global require vendor/package")
+}
+
+test "DL3069: value-taking flags are not read as packages working directory short flag with a pinned package" {
+    check_catches_not("DL3069", "RUN composer require -d /app vendor/package:^1.0")
+    check_on_build_catches_not("DL3069", "RUN composer require -d /app vendor/package:^1.0")
+}
+
+test "DL3069: value-taking flags are not read as packages working directory long flag with a pinned package" {
+    check_catches_not("DL3069", "RUN composer require --working-dir /app vendor/package:^1.0")
+    check_on_build_catches_not("DL3069", "RUN composer require --working-dir /app vendor/package:^1.0")
+}
+
+test "DL3069: value-taking flags are not read as packages working directory flag does not mask an unpinned package" {
+    check_catches("DL3069", "RUN composer require -d /app vendor/package")
+    check_on_build_catches("DL3069", "RUN composer require -d /app vendor/package")
+}
+
+test "DL3069: other composer subcommands are ignored remove is not checked" {
+    check_catches_not("DL3069", "RUN composer remove vendor/package")
+    check_on_build_catches_not("DL3069", "RUN composer remove vendor/package")
+}
+
+test "DL3069: other composer subcommands are ignored install is not checked" {
+    check_catches_not("DL3069", "RUN composer install")
+    check_on_build_catches_not("DL3069", "RUN composer install")
+}

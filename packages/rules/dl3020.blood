@@ -1,0 +1,12 @@
+/// DL3020: `ADD` where `COPY` does.
+namespace rules
+
+pub fn dl3020(d: Dockerfile) -> Vec<Finding> {
+    Problem { code: "DL3020", severity: .Error, message: "Use COPY instead of ADD for files and folders" }
+        .where_step(d.steps) { s => s.instruction is .Add(add) && add.sources.any { x => !is_archive(x) && !is_url(x) } }
+}
+
+priv fn is_url(path: str) -> bool {
+    let plain = drop_quotes(path)
+    plain.starts_with("https://") || plain.starts_with("http://")
+}

@@ -1,0 +1,25 @@
+/// Two stages can begin on one line, and count as one for the rules about stages.
+namespace rules
+
+test "stages on one line without a label give one finding" {
+    let labels = Settings { label_schema: [Label { name: "foo", kind: .Text }] }
+    check_count(labels, 1, "DL3049", "FROM a FROM b")
+    check_count(labels, 1, "DL3049", "FROM a FROM b\nLABEL foo=bar")
+}
+
+test "stages on one line without a health check give one finding" {
+    check_count(Settings.default(), 1, "DL3057", "FROM a FROM b")
+    check_count(Settings.default(), 1, "DL3057", "FROM a FROM b\nHEALTHCHECK NONE")
+}
+
+test "a stage with the name of an earlier one doesn't have its `WORKDIR`" {
+    let twice = "FROM a AS x\nWORKDIR /x\nFROM b AS x\n"
+    check_count(Settings.default(), 1, "DL3045", "${twice}COPY a b")
+    check_count(Settings.default(), 1, "DL3045", "${twice}FROM x\nCOPY a b")
+    check_count(Settings.default(), 0, "DL3045", "${twice}WORKDIR /y\nFROM x\nCOPY a b")
+}
+
+test "a stage has the `WORKDIR` of the stage it's built on, also with the same name" {
+    check_count(Settings.default(), 0, "DL3045", "FROM a AS x\nWORKDIR /x\nFROM x AS x\nCOPY a b")
+    check_count(Settings.default(), 1, "DL3045", "WORKDIR /x\nFROM a\nCOPY a b")
+}

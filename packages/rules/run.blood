@@ -1,0 +1,59 @@
+/// Applies every rule.
+namespace rules
+
+pub struct Outcome {
+    /// Rule by rule, without what pragmas say to ignore.
+    pub findings: Vec<Finding>
+    /// Scripts that the shell parser can't read, which rules about commands skip.
+    pub unread: Vec<Unread>
+}
+
+@derive(Copy)
+pub struct Unread {
+    /// The line of the instruction.
+    pub line: u64
+    pub limit: shell.Limit
+}
+
+/// A Dockerfile that's ready for the rules.
+pub struct Prepared {
+    dockerfile: Dockerfile
+    /// To check before `finish`.
+    pub scripts: Vec<ShellScript>
+}
+
+pub fn prepare(move tree: Vec<dockerfile.Positioned>) -> Prepared {
+    let d = Dockerfile.read(move tree)
+    let scripts = scripts_of(d)
+    Prepared { dockerfile: d, scripts }
+}
+
+/// What the rules find in a Dockerfile, given what `ShellScript.check` found in its scripts.
+pub fn finish(file: Prepared, in_scripts: [Option<Finding>], settings: Settings) -> Outcome {
+    apply(file.dockerfile, settings, [f.clone() for found in in_scripts if found is .Some(f)])
+}
+
+/// Every rule on one Dockerfile, with what was found in its scripts.
+priv fn apply(d: Dockerfile, settings: Settings, move in_scripts: Vec<Finding>) -> Outcome {
+    let found: Vec<Vec<Finding>> = [
+        dl1001(d), dl3000(d), dl3001(d), dl3002(d), dl3003(d), dl3004(d), dl3006(d), dl3007(d), dl3008(d), dl3009(d),
+        dl3010(d), dl3011(d), dl3012(d), dl3013(d), dl3014(d), dl3015(d), dl3016(d), dl3018(d), dl3019(d), dl3020(d),
+        dl3021(d), dl3022(d), dl3023(d), dl3024(d), dl3025(d), dl3026(d, settings.allowed_registries), dl3027(d), dl3028(d), dl3029(d),
+        dl3030(d), dl3032(d), dl3033(d), dl3034(d), dl3035(d), dl3036(d), dl3037(d), dl3038(d), dl3040(d), dl3041(d),
+        dl3042(d), dl3043(d), dl3044(d), dl3045(d), dl3046(d), dl3047(d), dl3048(d), dl3049(d, settings),
+        dl3050(d, settings), dl3051(d, settings), dl3052(d, settings), dl3053(d, settings), dl3054(d, settings),
+        dl3055(d, settings), dl3056(d, settings), dl3057(d), dl3058(d, settings), dl3059(d), dl3060(d), dl3061(d),
+        dl3062(d), dl3063(d), dl3064(d), dl3065(d), dl3066(d), dl3067(d), dl3068(d), dl3069(d), dl3070(d), dl4000(d),
+        dl4001(d), dl4003(d), dl4004(d), dl4005(d), dl4006(d), move in_scripts,
+    ]
+    let out: Vec<Finding> = []
+    found.drain_with { move findings => out.append_move(move findings) }
+    let unread: Vec<Unread> = []
+    for steps in [d.steps.view_of(), d.triggers.view_of()] {
+        for s in steps {
+            if s.script.unsupported is .Some(limit) { unread.push(Unread { line: s.line, limit }) }
+        }
+    }
+    let findings = if settings.disable_ignore_pragma { out } else { without_ignored(d.steps, move out) }
+    Outcome { findings, unread }
+}

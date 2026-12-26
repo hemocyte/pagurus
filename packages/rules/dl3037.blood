@@ -1,0 +1,18 @@
+/// DL3037: `zypper install` without versions.
+namespace rules
+
+pub fn dl3037(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3037",
+        severity: .Warning,
+        message: "Specify version with `zypper install -y <package>=<version>`.",
+    }
+    d.both_with(["zypper"]) { steps =>
+        problem.where_command(steps) { c =>
+            c.runs(["zypper"], ["install", "in"]) && c.plain_args().any { p =>
+                p != "install" && p != "in" && !p.contains("=") && !p.contains(">") && !p.contains("<")
+                    && !p.ends_with(".rpm")
+            }
+        }
+    }
+}

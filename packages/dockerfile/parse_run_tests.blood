@@ -1,0 +1,456 @@
+// Converted by scripts/port-tests from ParseRunSpec.hs of language-docker. Don't edit.
+namespace dockerfile
+
+test "Run: escaped with space before" {
+    check_ast(lines([
+        "RUN yum install -y \\",
+        "imagemagick \\",
+        "mysql",
+    ]), [.Run(Run { args: .Text("yum install -y imagemagick mysql") })])
+}
+
+test "Run: escaped linebreak, indented" {
+    check_ast(lines(["RUN foo ; \\", "    bar"]), [.Run(Run { args: .Text("foo ;  bar") })])
+}
+
+test "Run: does not choke on unmatched brackets" {
+    check_ast("RUN [foo\n", [.Run(Run { args: .Text("[foo") })])
+}
+
+test "Run: Distinguishes between text and a list" {
+    check_ast(lines([
+        "RUN echo foo",
+        "RUN [\"echo\", \"foo\"]",
+    ]), [.Run(Run { args: .Text("echo foo") }), .Run(Run { args: .List("echo foo") })])
+}
+
+test "Run: Accepts spaces inside the brackets" {
+    check_ast("RUN [  \"echo\", \"foo\"  ]\n", [.Run(Run { args: .List("echo foo") })])
+}
+
+test "Run: --mount=type=bind and target" {
+    check_ast("RUN --mount=type=bind,target=/foo echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo") }] } })])
+}
+
+test "Run: --mount default to bind" {
+    check_ast("RUN --mount=target=/foo echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo") }] } })])
+}
+
+test "Run: --mount=type=bind all modifiers" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,from=ubuntu,ro,relabel=shared echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), from: .Some("ubuntu"), read_only: .Some(true), relabel: .Some(.Shared) }] } })])
+}
+
+test "Run: --mount=type=cache with target" {
+    check_ast(lines([
+        "RUN --mount=type=cache,target=/foo echo foo",
+        "RUN --mount=type=cache,target=/bar echo foo",
+        "RUN --mount=type=cache,target=/baz echo foo",
+    ]), [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Cache, target: .Some("/foo") }] } }), .Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Cache, target: .Some("/bar") }] } }), .Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Cache, target: .Some("/baz") }] } })])
+}
+
+test "Run: --mount=type=cache with id from variable/arg" {
+    check_ast(lines([
+        "ARG debian_version=12",
+        "FROM debian:bookworm-slim",
+        "RUN --mount=id=debian:$${debian_version},type=cache,target=/foo foo bar",
+    ]), [.Arg { name: "debian_version", default: .Some("12") }, .From(BaseImage { image: Image { name: "debian" }, tag: .Some("bookworm-slim") }), .Run(Run { args: .Text("foo bar"), flags: RunFlags { mounts: [Mount { kind: .Cache, target: .Some("/foo"), id: .Some("debian:$${debian_version}") }] } })])
+}
+
+test "Run: --mount=type=cache,dst=/foo" {
+    check_ast("RUN --mount=type=cache,dst=/foo echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Cache, target: .Some("/foo") }] } })])
+}
+
+test "Run: --mount=dst=/foo,type=cache" {
+    check_ast("RUN --mount=dst=/foo,type=cache echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Cache, target: .Some("/foo") }] } })])
+}
+
+test "Run: --mount=type=cache with all modifiers" {
+    check_ast("RUN --mount=type=cache,target=/foo,sharing=private,id=a,ro,from=ubuntu,source=/bar,mode=0700,uid=0,gid=0 echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Cache, target: .Some("/foo"), sharing: .Some(.Private), id: .Some("a"), read_only: .Some(true), from: .Some("ubuntu"), source: .Some("/bar"), mode: .Some("0700"), uid: .Some("0"), gid: .Some("0") }] } })])
+}
+
+test "Run: --mount=type=cache with all modifiers, different order" {
+    check_ast("RUN --mount=readonly,sharing=private,id=a,type=cache,from=ubuntu,source=/bar,destination=/foo,mode=0700,uid=0,gid=0 echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Cache, target: .Some("/foo"), sharing: .Some(.Private), id: .Some("a"), read_only: .Some(true), from: .Some("ubuntu"), source: .Some("/bar"), mode: .Some("0700"), uid: .Some("0"), gid: .Some("0") }] } })])
+}
+
+test "Run: --mount=type=tmpfs" {
+    check_ast("RUN --mount=type=tmpfs,target=/foo echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Tmpfs, target: .Some("/foo") }] } })])
+}
+
+test "Run: --mount=type=tmpfs,size=12G" {
+    check_ast("RUN --mount=type=tmpfs,target=/foo,size=12G foo bar\n", [.Run(Run { args: .Text("foo bar"), flags: RunFlags { mounts: [Mount { kind: .Tmpfs, target: .Some("/foo"), size: .Some("12G") }] } })])
+}
+
+test "Run: --mount=type=ssh" {
+    check_ast("RUN --mount=type=ssh echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Ssh }] } })])
+}
+
+test "Run: --mount=type=ssh,required=false" {
+    check_ast("RUN --mount=type=ssh,required=false echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Ssh, required: .Some(false) }] } })])
+}
+
+test "Run: --mount=type=ssh,required=False" {
+    check_ast("RUN --mount=type=ssh,required=False echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Ssh, required: .Some(false) }] } })])
+}
+
+test "Run: --mount=type=secret,required=true" {
+    check_ast("RUN --mount=type=secret,required=true echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Secret, required: .Some(true) }] } })])
+}
+
+test "Run: --mount=type=secret,required=True" {
+    check_ast("RUN --mount=type=secret,required=True echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Secret, required: .Some(true) }] } })])
+}
+
+test "Run: --mount=type=ssh all modifiers" {
+    check_ast("RUN --mount=type=ssh,target=/foo,id=a,required,source=/bar,mode=0700,uid=0,gid=0 echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Ssh, target: .Some("/foo"), id: .Some("a"), required: .Some(true), source: .Some("/bar"), mode: .Some("0700"), uid: .Some("0"), gid: .Some("0") }] } })])
+}
+
+test "Run: --mount=type=ssh all modifiers, required explicit" {
+    check_ast("RUN --mount=type=ssh,target=/foo,id=a,required=true,source=/bar,mode=0700,uid=0,gid=0 echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Ssh, target: .Some("/foo"), id: .Some("a"), required: .Some(true), source: .Some("/bar"), mode: .Some("0700"), uid: .Some("0"), gid: .Some("0") }] } })])
+}
+
+test "Run: --mount=type=secret all modifiers" {
+    check_ast("RUN --mount=type=secret,target=/foo,env=baz,id=a,required,source=/bar,mode=0700,uid=0,gid=0 echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Secret, target: .Some("/foo"), id: .Some("a"), required: .Some(true), source: .Some("/bar"), env: .Some("baz"), mode: .Some("0700"), uid: .Some("0"), gid: .Some("0") }] } })])
+}
+
+test "Run: --mount=type=secret all modifiers, required explicit" {
+    check_ast("RUN --mount=type=secret,target=/foo,env=baz,id=a,required=true,source=/bar,mode=0700,uid=0,gid=0 echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Secret, target: .Some("/foo"), id: .Some("a"), required: .Some(true), source: .Some("/bar"), env: .Some("baz"), mode: .Some("0700"), uid: .Some("0"), gid: .Some("0") }] } })])
+}
+
+test "Run: --mount=type=cache uid/gid=$$var" {
+    check_ast("RUN --mount=type=cache,target=/foo,uid=$$VAR_UID,gid=$$VAR_GID echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Cache, target: .Some("/foo"), uid: .Some("$$VAR_UID"), gid: .Some("$$VAR_GID") }] } })])
+}
+
+test "Run: multiple --mount=type=cache flags" {
+    check_ast(lines([
+        "RUN --mount=type=cache,target=/foo \\",
+        "    --mount=type=cache,target=/bar \\",
+        "    echo foo",
+    ]), [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Cache, target: .Some("/foo") }, Mount { kind: .Cache, target: .Some("/bar") }] } })])
+}
+
+test "Run: multiple different --mount flags" {
+    check_ast(lines([
+        "RUN --mount=type=cache,target=/foo \\",
+        "    --mount=type=secret,target=/bar \\",
+        "    echo foo",
+    ]), [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Cache, target: .Some("/foo") }, Mount { kind: .Secret, target: .Some("/bar") }] } })])
+}
+
+test "Run: --network=none" {
+    check_ast("RUN --network=none echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { network: .Some(.None) } })])
+}
+
+test "Run: --network=host" {
+    check_ast("RUN --network=host echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { network: .Some(.Host) } })])
+}
+
+test "Run: --network=default" {
+    check_ast("RUN --network=default echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { network: .Some(.Default) } })])
+}
+
+test "Run: --security=insecure" {
+    check_ast("RUN --security=insecure echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { security: .Some(.Insecure) } })])
+}
+
+test "Run: --security=sandbox" {
+    check_ast("RUN --security=sandbox echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { security: .Some(.Sandbox) } })])
+}
+
+test "Run: allows all flags" {
+    check_ast("RUN --mount=target=/foo --network=none --security=sandbox echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo") }], security: .Some(.Sandbox), network: .Some(.None) } })])
+}
+
+test "Run: --mount=type=bind,ro" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,ro echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(true) }] } })])
+}
+
+test "Run: --mount=type=bind,RO" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,RO echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(true) }] } })])
+}
+
+test "Run: --mount=type=bind,readonly" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,readonly echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(true) }] } })])
+}
+
+test "Run: --mount=type=bind,Readonly" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,Readonly echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(true) }] } })])
+}
+
+test "Run: --mount=type=bind,ro=true" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,ro=true echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(true) }] } })])
+}
+
+test "Run: --mount=type=bind,RO=TRUE" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,RO=TRUE echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(true) }] } })])
+}
+
+test "Run: --mount=type=bind,readonly=true" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,readonly=true echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(true) }] } })])
+}
+
+test "Run: --mount=type=bind,Readonly=True" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,Readonly=True echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(true) }] } })])
+}
+
+test "Run: --mount=type=bind,ro=True" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,ro=True echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(true) }] } })])
+}
+
+test "Run: --mount=type=bind,readonly=True" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,readonly=True echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(true) }] } })])
+}
+
+test "Run: --mount=type=bind,rw=false" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,rw=false echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(true) }] } })])
+}
+
+test "Run: --mount=type=bind,readwrite=false" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,readwrite=false echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(true) }] } })])
+}
+
+test "Run: --mount=type=bind,rw=False" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,rw=False echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(true) }] } })])
+}
+
+test "Run: --mount=type=bind,readwrite=False" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,readwrite=False echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(true) }] } })])
+}
+
+test "Run: --mount=type=bind,rw" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,rw echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(false) }] } })])
+}
+
+test "Run: --mount=type=bind,readwrite" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,readwrite echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(false) }] } })])
+}
+
+test "Run: --mount=type=bind,rw=true" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,rw=true echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(false) }] } })])
+}
+
+test "Run: --mount=type=bind,readwrite=true" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,readwrite=true echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(false) }] } })])
+}
+
+test "Run: --mount=type=bind,rw=True" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,rw=True echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(false) }] } })])
+}
+
+test "Run: --mount=type=bind,readwrite=True" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,readwrite=True echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(false) }] } })])
+}
+
+test "Run: --mount=type=bind,ro=false" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,ro=false echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(false) }] } })])
+}
+
+test "Run: --mount=type=bind,readonly=false" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,readonly=false echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(false) }] } })])
+}
+
+test "Run: --mount=type=bind,ro=False" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,ro=False echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(false) }] } })])
+}
+
+test "Run: --mount=type=bind,readonly=False" {
+    check_ast("RUN --mount=type=bind,target=/foo,source=/bar,readonly=False echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/foo"), source: .Some("/bar"), read_only: .Some(false) }] } })])
+}
+
+test "Run: foo heredoc" {
+    check_ast(lines(["RUN <<EOF", "foo", "EOF"]), [.Run(Run { args: .Text("foo") })])
+}
+
+test "Run: foo heredoc without newline at end" {
+    check_ast("RUN <<EOF\nfoo\nEOF", [.Run(Run { args: .Text("foo") })])
+}
+
+test "Run: foo heredoc marker" {
+    check_ast(lines(["RUN <<FOO", "foo", "FOO"]), [.Run(Run { args: .Text("foo") })])
+}
+
+test "Run: foo heredoc quoted marker" {
+    check_ast(lines(["RUN <<\"FOO\"", "foo", "FOO"]), [.Run(Run { args: .Text("foo") })])
+}
+
+test "Run: foo heredoc single quoted marker" {
+    check_ast(lines(["RUN <<'FOO'", "foo", "FOO"]), [.Run(Run { args: .Text("foo") })])
+}
+
+test "Run: foo heredoc +dash" {
+    check_ast(lines(["RUN <<-FOO", "foo", "FOO"]), [.Run(Run { args: .Text("foo") })])
+}
+
+test "Run: foo heredoc quoted +dash" {
+    check_ast(lines(["RUN <<-\"FOO\"", "foo", "FOO"]), [.Run(Run { args: .Text("foo") })])
+}
+
+test "Run: foo heredoc single quoted +dash" {
+    check_ast(lines(["RUN <<-'FOO'", "foo", "FOO"]), [.Run(Run { args: .Text("foo") })])
+}
+
+test "Run: multiline foo heredoc" {
+    check_ast(lines([
+        "RUN <<EOF",
+        "foo",
+        "bar",
+        "",
+        "dodo",
+        "EOF",
+    ]), [.Run(Run { args: .Text("foo\nbar\n\ndodo") })])
+}
+
+test "Run: heredoc with shebang/commend" {
+    check_ast(lines([
+        "RUN <<EOF",
+        "#/usr/bin/env python",
+        "",
+        "#print foo",
+        "print(\"foo\")",
+        "EOF",
+    ]), [.Run(Run { args: .Text("#/usr/bin/env python\n\n#print foo\nprint(\"foo\")") })])
+}
+
+test "Run: empty heredoc" {
+    check_ast(lines(["RUN <<EOF", "EOF"]), [.Run(Run { args: .Text("") })])
+}
+
+test "Run: empty heredoc not followed by newline" {
+    check_ast("RUN <<EOF\nEOF", [.Run(Run { args: .Text("") })])
+}
+
+test "Run: heredoc followed by a comment" {
+    check_ast(lines([
+        "RUN <<EOF",
+        "echo foo",
+        "EOF",
+        "# comment",
+    ]), [.Run(Run { args: .Text("echo foo") }), .Comment(" comment")])
+}
+
+test "Run: heredoc followed by another instruction" {
+    check_ast(lines([
+        "RUN <<EOF",
+        "echo foo",
+        "EOF",
+        "RUN echo bar",
+    ]), [.Run(Run { args: .Text("echo foo") }), .Run(Run { args: .Text("echo bar") })])
+}
+
+test "Run: empty heredoc followed by a comment" {
+    check_ast(lines(["RUN <<EOF", "EOF", "# comment"]), [.Run(Run { args: .Text("") }), .Comment(" comment")])
+}
+
+test "Run: evil heredoc" {
+    check_ast(lines(["RUN <<EOF foo", "bar EOF", "EOF"]), [.Run(Run { args: .Text("foo\nbar EOF") })])
+}
+
+test "Run: heredoc with redirection to file" {
+    check_ast(lines(["RUN <<EOF > /file", "foo", "EOF"]), [.Run(Run { args: .Text("foo") })])
+}
+
+test "Run: heredoc to program stdin" {
+    check_ast(lines(["RUN python <<EOF", "print(\"foo\")", "EOF"]), [.Run(Run { args: .Text("python") })])
+}
+
+test "Run: heredoc to program stdin with redirect to file with '>'" {
+    check_ast(lines([
+        "RUN python <<EOF > /file",
+        "print(\"foo\")",
+        "EOF",
+    ]), [.Run(Run { args: .Text("python") })])
+}
+
+test "Run: heredoc to program stdin with redirect to file with '>>'" {
+    check_ast(lines([
+        "RUN python <<EOF >> /file",
+        "print(\"foo\")",
+        "EOF",
+    ]), [.Run(Run { args: .Text("python") })])
+}
+
+test "Run: heredoc pipe to program" {
+    check_ast(lines(["RUN cat <<EOF | sh", "echo foo", "EOF"]), [.Run(Run { args: .Text("cat") })])
+}
+
+test "Run: heredoc with line continuation in the heredoc" {
+    check_ast(lines([
+        "RUN <<EOF",
+        "apt-get update",
+        "apt-get install foo bar \\",
+        "  buzz bar",
+        "EOF",
+    ]), [.Run(Run { args: .Text("apt-get update\napt-get install foo bar \\\n  buzz bar") })])
+}
+
+test "Run: heredoc correct termination" {
+    check_ast(lines(["RUN <<EOF", "echo $$EOF", "EOF"]), [.Run(Run { args: .Text("echo $$EOF") })])
+}
+
+test "Run: heredoc correct termination without newline" {
+    check_ast("RUN <<EOF\necho $$EOF\nEOF", [.Run(Run { args: .Text("echo $$EOF") })])
+}
+
+test "Run: heredoc no overzealous parsing" {
+    check_ast(lines([
+        "RUN foo bar",
+        "FROM something",
+        "COPY <<EOF /foobar.sh",
+        "#!/bin/bash",
+        "echo foobar",
+        "EOF",
+    ]), [.Run(Run { args: .Text("foo bar") }), .From(BaseImage { image: Image { name: "something" } }), .Copy(Copy { sources: ["EOF"], target: "/foobar.sh" })])
+}
+
+test "Run: heredoc in command chain with escaped newlines after redirect" {
+    check_ast(lines([
+        "RUN ls && cat <<EOF >> go.mod && \\",
+        "    tac go.mod",
+        "replace (",
+        "    github.com/user/repo => ../dir",
+        ")",
+        "EOF",
+    ]), [.Run(Run { args: .Text("ls && cat") })])
+}
+
+test "Run: heredoc in command chain with escaped newlines before heredoc" {
+    check_ast(lines([
+        "RUN ls && \\",
+        "    cat <<EOF >> go.mod && tac go.mod",
+        "replace (",
+        "    github.com/user/repo => ../dir",
+        ")",
+        "EOF",
+    ]), [.Run(Run { args: .Text("ls &&  cat") })])
+}
+
+test "Run: heredoc in command chain with escaped newlines before and after heredoc" {
+    check_ast(lines([
+        "RUN ls && \\",
+        "    cat <<EOF >> go.mod && \\",
+        "    tac go.mod",
+        "replace (",
+        "    github.com/user/repo => ../dir",
+        ")",
+        "EOF",
+    ]), [.Run(Run { args: .Text("ls &&  cat") })])
+}
+
+test "Run: fail because of multiple types in --mount" {
+    check_refused("RUN --mount=type=cache,type=tmpfs,target=/foo foo bar")
+}
+
+test "Run: RUN with --relabel=shared" {
+    check_ast("RUN --mount=type=bind,target=/bar,relabel=shared echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/bar"), relabel: .Some(.Shared) }] } })])
+}
+
+test "Run: RUN with --relabel=private" {
+    check_ast("RUN --mount=type=bind,target=/bar,relabel=private echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/bar"), relabel: .Some(.Private) }] } })])
+}
+
+test "Run: RUN with short SELinux relabel z" {
+    check_ast("RUN --mount=type=bind,target=/bar,z echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/bar"), relabel: .Some(.Shared) }] } })])
+}
+
+test "Run: RUN with short SELinux relabel Z" {
+    check_ast("RUN --mount=type=bind,target=/bar,Z echo foo\n", [.Run(Run { args: .Text("echo foo"), flags: RunFlags { mounts: [Mount { kind: .Bind, target: .Some("/bar"), relabel: .Some(.Private) }] } })])
+}

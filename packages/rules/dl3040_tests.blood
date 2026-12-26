@@ -1,0 +1,129 @@
+// Converted by scripts/port-tests from DL3040Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3040: no ok without dnf clean all" {
+    check_catches("DL3040", "RUN dnf install -y mariadb-10.4")
+    check_catches("DL3040", "RUN microdnf install -y mariadb-10.4")
+    check_catches("DL3040", "RUN dnf in -y mariadb-10.4")
+    check_on_build_catches("DL3040", "RUN dnf install -y mariadb-10.4")
+    check_on_build_catches("DL3040", "RUN dnf in -y mariadb-10.4")
+    check_on_build_catches("DL3040", "RUN dnf install -y mariadb-10.4 && microdnf clean all")
+    check_on_build_catches("DL3040", "RUN microdnf install -y mariadb-10.4")
+}
+
+test "DL3040: ok with dnf clean all" {
+    check_catches_not("DL3040", "RUN dnf install -y mariadb-10.4 && dnf clean all")
+    check_catches_not("DL3040", "RUN dnf in -y mariadb-10.4 && dnf clean all")
+    check_catches_not("DL3040", "RUN microdnf install -y mariadb-10.4 && microdnf clean all")
+    check_catches_not("DL3040", "RUN notdnf install mariadb")
+    check_on_build_catches_not("DL3040", "RUN dnf install -y mariadb-10.4 && dnf clean all")
+    check_on_build_catches_not("DL3040", "RUN microdnf install -y mariadb-10.4 && microdnf clean all")
+    check_on_build_catches_not("DL3040", "RUN notdnf install mariadb")
+}
+
+test "DL3040: not ok with rm /var/cache/yum" {
+    check_catches("DL3040", "RUN dnf install -y mariadb-10.4 && rm -rf /var/cache/yum/*")
+    check_catches("DL3040", "RUN dnf in -y mariadb-10.4 && rm -rf /var/cache/yum/*")
+    check_catches("DL3040", "RUN microdnf install -y mariadb-10.4 && rm -rf /var/cache/yum/*")
+    check_on_build_catches("DL3040", "RUN dnf install -y mariadb-10.4 && rm -rf /var/cache/yum/*")
+    check_on_build_catches("DL3040", "RUN dnf in -y mariadb-10.4 && rm -rf /var/cache/yum/*")
+    check_on_build_catches("DL3040", "RUN microdnf install -y mariadb-10.4 && rm -rf /var/cache/yum/*")
+}
+
+test "DL3040: not ok with clean before install" {
+    check_catches("DL3040", "RUN microdnf clean all && dnf install -y mariadb-10.4")
+    check_catches("DL3040", "RUN microdnf clean all && dnf in -y mariadb-10.4")
+    check_catches("DL3040", "RUN rm -rf /var/cache/libdnf5 && dnf install -y mariadb-10.4")
+    check_catches("DL3040", "RUN rm -rf /var/cache/libdnf5 && dnf in -y mariadb-10.4")
+    check_catches("DL3040", "RUN rm -rf /var/cache/libdnf5 && microdnf install -y mariadb-10.4")
+    check_on_build_catches("DL3040", "RUN rm -rf /var/cache/libdnf5 && dnf install -y mariadb-10.4")
+    check_on_build_catches("DL3040", "RUN rm -rf /var/cache/libdnf5 && dnf in -y mariadb-10.4")
+    check_on_build_catches("DL3040", "RUN rm -rf /var/cache/libdnf5 && microdnf install -y mariadb-10.4")
+}
+
+test "DL3040: ok with cache mount at /var/cache/yum" {
+    check_catches_not("DL3040", "RUN --mount=type=cache,target=/var/cache/libdnf5 dnf install -y mariadb-10.4")
+    check_catches_not("DL3040", "RUN --mount=type=cache,target=/var/cache/libdnf5 dnf in -y mariadb-10.4")
+    check_catches_not("DL3040", "RUN --mount=type=cache,target=/var/cache/libdnf5 microdnf install -y mariadb-10.4")
+    check_on_build_catches_not("DL3040", "RUN --mount=type=cache,target=/var/cache/libdnf5 dnf install -y mariadb-10.4")
+    check_on_build_catches_not("DL3040", "RUN --mount=type=cache,target=/var/cache/libdnf5 dnf in -y mariadb-10.4")
+    check_on_build_catches_not("DL3040", "RUN --mount=type=cache,target=/var/cache/libdnf5 microdnf install -y mariadb-10.4")
+}
+
+test "DL3040: ok with tmpfs mount at /var/cache/yum" {
+    check_catches_not("DL3040", "RUN --mount=type=tmpfs,target=/var/cache/libdnf5 dnf install -y mariadb-10.4")
+    check_catches_not("DL3040", "RUN --mount=type=tmpfs,target=/var/cache/libdnf5 dnf in -y mariadb-10.4")
+    check_catches_not("DL3040", "RUN --mount=type=tmpfs,target=/var/cache/libdnf5 microdnf install -y mariadb-10.4")
+    check_on_build_catches_not("DL3040", "RUN --mount=type=tmpfs,target=/var/cache/libdnf5 dnf install -y mariadb-10.4")
+    check_on_build_catches_not("DL3040", "RUN --mount=type=tmpfs,target=/var/cache/libdnf5 dnf in -y mariadb-10.4")
+    check_on_build_catches_not("DL3040", "RUN --mount=type=tmpfs,target=/var/cache/libdnf5 microdnf install -y mariadb-10.4")
+}
+
+test "DL3040: not ok with `dnf upgrade`" {
+    check_catches("DL3040", "RUN dnf -y upgrade")
+    check_catches("DL3040", "RUN dnf -y up")
+    check_on_build_catches("DL3040", "RUN dnf -y upgrade")
+    check_on_build_catches("DL3040", "RUN dnf -y up")
+}
+
+test "DL3040: strict all-args matching for dnf cleanup" {
+    check_catches("DL3040", "RUN dnf install -y bash && dnf clean")
+    check_catches("DL3040", "RUN dnf install -y bash && dnf clean cache")
+    check_catches_not("DL3040", "RUN dnf install -y bash && dnf clean all")
+    check_catches("DL3040", "RUN dnf install -y bash && rm -rf /var/lib/apt/lists/*")
+    check_catches_not("DL3040", "RUN dnf install -y bash && rm -rf /var/cache/libdnf5")
+    check_catches("DL3040", "RUN dnf install -y bash && rm -rf /var/cache/yum/*")
+    check_catches_not("DL3040", "RUN rm -rf /foo/bar && dnf install -y bash && rm -rf /var/cache/libdnf5")
+    check_on_build_catches("DL3040", "RUN dnf install -y bash && dnf clean")
+    check_on_build_catches("DL3040", "RUN dnf install -y bash && dnf clean cache")
+    check_on_build_catches_not("DL3040", "RUN dnf install -y bash && dnf clean all")
+    check_on_build_catches("DL3040", "RUN dnf install -y bash && rm -rf /var/lib/apt/lists/*")
+    check_on_build_catches_not("DL3040", "RUN dnf install -y bash && rm -rf /var/cache/libdnf5")
+    check_on_build_catches("DL3040", "RUN dnf install -y bash && rm -rf /var/cache/yum/*")
+    check_on_build_catches_not("DL3040", "RUN rm -rf /foo/bar && dnf install -y bash && rm -rf /var/cache/libdnf5")
+}
+
+test "DL3040: different install command variants" {
+    check_catches("DL3040", "RUN dnf -y install")
+    check_catches("DL3040", "RUN dnf -y in")
+    check_catches("DL3040", "RUN dnf -y upgrade")
+    check_catches("DL3040", "RUN dnf -y up")
+    check_catches("DL3040", "RUN dnf -y upgrade-minimal")
+    check_catches("DL3040", "RUN dnf -y up-min")
+    check_catches("DL3040", "RUN dnf -y reinstall")
+    check_catches("DL3040", "RUN dnf -y rei")
+    check_catches_not("DL3040", "RUN dnf -y install && dnf clean all")
+    check_catches_not("DL3040", "RUN dnf -y in && dnf clean all")
+    check_catches_not("DL3040", "RUN dnf -y upgrade && dnf clean all")
+    check_catches_not("DL3040", "RUN dnf -y up && dnf clean all")
+    check_catches_not("DL3040", "RUN dnf -y upgrade-minimal && dnf clean all")
+    check_catches_not("DL3040", "RUN dnf -y up-min && dnf clean all")
+    check_catches_not("DL3040", "RUN dnf -y reinstall && dnf clean all")
+    check_catches_not("DL3040", "RUN dnf -y rei && dnf clean all")
+    check_on_build_catches("DL3040", "RUN dnf -y install")
+    check_on_build_catches("DL3040", "RUN dnf -y in")
+    check_on_build_catches("DL3040", "RUN dnf -y upgrade")
+    check_on_build_catches("DL3040", "RUN dnf -y up")
+    check_on_build_catches("DL3040", "RUN dnf -y upgrade-minimal")
+    check_on_build_catches("DL3040", "RUN dnf -y up-min")
+    check_on_build_catches("DL3040", "RUN dnf -y reinstall")
+    check_on_build_catches("DL3040", "RUN dnf -y rei")
+    check_on_build_catches_not("DL3040", "RUN dnf -y install && dnf clean all")
+    check_on_build_catches_not("DL3040", "RUN dnf -y in && dnf clean all")
+    check_on_build_catches_not("DL3040", "RUN dnf -y upgrade && dnf clean all")
+    check_on_build_catches_not("DL3040", "RUN dnf -y up && dnf clean all")
+    check_on_build_catches_not("DL3040", "RUN dnf -y upgrade-minimal && dnf clean all")
+    check_on_build_catches_not("DL3040", "RUN dnf -y up-min && dnf clean all")
+    check_on_build_catches_not("DL3040", "RUN dnf -y reinstall && dnf clean all")
+    check_on_build_catches_not("DL3040", "RUN dnf -y rei && dnf clean all")
+}
+
+test "DL3040: ok with any form of recursive removal of the libdnf5 cache" {
+    check_catches_not("DL3040", "RUN dnf -y install && rm -fr /var/cache/libdnf5")
+    check_catches_not("DL3040", "RUN dnf -y install && rm -r -f /var/cache/libdnf5/*")
+    check_catches_not("DL3040", "RUN dnf -y install && rm -rf /var/cache/libdnf5*")
+    check_catches("DL3040", "RUN dnf -y install && rm /var/cache/libdnf5")
+    check_catches("DL3040", "RUN dnf -y install && rm -rf /var/cache/yum")
+    check_on_build_catches_not("DL3040", "RUN dnf -y install && rm -fr /var/cache/libdnf5")
+    check_on_build_catches("DL3040", "RUN dnf -y install && rm /var/cache/libdnf5")
+}

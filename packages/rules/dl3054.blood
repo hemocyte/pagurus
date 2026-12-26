@@ -1,0 +1,22 @@
+/// DL3054: labels that aren't the identifier of a license.
+namespace rules
+
+pub fn dl3054(d: Dockerfile, settings: Settings) -> Vec<Finding> {
+    let labels = settings.labels_of(.Spdx)
+    if labels.is_empty() { return [] }
+    let known = spdx_identifiers()
+    bad_labels(d, labels, "DL3054", { name => "Label `$name` is not a valid SPDX identifier." }, { value =>
+        // Cabal's parser allows white space after the identifier.
+        !known.contains(without_trailing_space(value))
+    })
+}
+
+priv fn without_trailing_space(text: str) -> str {
+    let end: u64 = 0
+    let at: u64 = 0
+    for c: u32 in text.chars() {
+        at += std.text.from_scalar(c).len()
+        if !is_space(c) { end = at }
+    }
+    text[..end]
+}

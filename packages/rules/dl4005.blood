@@ -1,0 +1,7 @@
+/// DL4005: `ln` to change the shell.
+namespace rules
+
+pub fn dl4005(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem { code: "DL4005", severity: .Warning, message: "Use SHELL to change the default shell" }
+    d.both_with(["ln"]) { steps => problem.where_command(steps) { c => c.runs(["ln"], ["/bin/sh"]) } }
+}

@@ -1,0 +1,22 @@
+/// DL3000: `WORKDIR` with a relative path.
+namespace rules
+
+pub fn dl3000(d: Dockerfile) -> Vec<Finding> {
+    Problem { code: "DL3000", severity: .Error, message: "Use absolute WORKDIR" }.where_step(d.steps) { s =>
+        s.instruction is .Workdir(path) && !is_absolute(drop_quotes(path))
+    }
+}
+
+/// Whether a path is absolute on Unix or Windows, or may be because it starts with
+/// a variable.
+priv fn is_absolute(path: str) -> bool {
+    if path.starts_with("$$") || path.starts_with("/") { return true }
+    let parts = path.splitn(":", 2)
+    if parts.len() < 2 { return false }
+    let letters: u64 = 0
+    for c: u32 in parts[0].chars() {
+        if !unicode.is_letter(c) { return false }
+        letters += 1
+    }
+    letters == 1
+}

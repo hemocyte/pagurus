@@ -1,0 +1,26 @@
+name: Set up Blood
+description: Installs the version of Blood that workspace.blood names.
+inputs:
+  cache:
+    description: Whether to keep Blood between runs, 'true' or 'false'.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - if: runner.os != 'Linux' || runner.arch != 'ARM64'
+      uses: anomalyco/blood/.github/actions/setup-blood@f3fc22cb0beab5bef698feaf274a7d472deb61af # v0.0.23
+      with:
+        cache: ${{ inputs.cache }}
+    # Blood's action doesn't support this platform, but its install script does. That checks the
+    # SHA-256 of what it downloads. The scripts here also look for Blood in ~/.blood/bin.
+    - if: runner.os == 'Linux' && runner.arch == 'ARM64'
+      shell: bash
+      env:
+        COMMIT: f3fc22cb0beab5bef698feaf274a7d472deb61af
+        SHA256: efcfc001edd1fe2ca77705a0efbed7b780ce7efc7516ed6d64ec13699e1c6fc3
+      run: |
+        version=$(sed -n 's/.*toolchain: "\(.*\)".*/\1/p' workspace.blood)
+        curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/install.sh" \
+          "https://raw.githubusercontent.com/anomalyco/blood/$COMMIT/tools/install/install.sh"
+        echo "$SHA256  $RUNNER_TEMP/install.sh" | sha256sum --check
+        sh "$RUNNER_TEMP/install.sh" --version "$version" --root "$HOME/.blood"

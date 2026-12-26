@@ -1,0 +1,152 @@
+// Converted by scripts/port-tests from DL3068Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3068: pinned versions are accepted version pinned" {
+    check_catches_not("DL3068", "RUN pecl install redis-6.1.0")
+    check_on_build_catches_not("DL3068", "RUN pecl install redis-6.1.0")
+}
+
+test "DL3068: pinned versions are accepted version pinned with arguments" {
+    check_catches_not("DL3068", "RUN pecl install redis-6.1.0 --phpize")
+    check_on_build_catches_not("DL3068", "RUN pecl install redis-6.1.0 --phpize")
+}
+
+test "DL3068: pinned versions are accepted version pinned with a leading force flag" {
+    check_catches_not("DL3068", "RUN pecl install -f redis-6.1.0")
+    check_on_build_catches_not("DL3068", "RUN pecl install -f redis-6.1.0")
+}
+
+test "DL3068: pinned versions are accepted single-digit version pinned" {
+    check_catches_not("DL3068", "RUN pecl install redis-6")
+    check_on_build_catches_not("DL3068", "RUN pecl install redis-6")
+}
+
+test "DL3068: pinned versions are accepted package name containing an underscore, pinned" {
+    check_catches_not("DL3068", "RUN pecl install pecl_http-4.2.4")
+    check_on_build_catches_not("DL3068", "RUN pecl install pecl_http-4.2.4")
+}
+
+test "DL3068: channel-qualified names version pinned with channel" {
+    check_catches_not("DL3068", "RUN pecl install pecl.php.net/redis-6.1.0")
+    check_on_build_catches_not("DL3068", "RUN pecl install pecl.php.net/redis-6.1.0")
+}
+
+test "DL3068: channel-qualified names version pinned with a short channel alias" {
+    check_catches_not("DL3068", "RUN pecl install mychannel/redis-6.1.0")
+    check_on_build_catches_not("DL3068", "RUN pecl install mychannel/redis-6.1.0")
+}
+
+test "DL3068: channel-qualified names version pinned with a channel URI" {
+    check_catches_not("DL3068", "RUN pecl install channel://pecl.php.net/redis-6.1.0")
+    check_on_build_catches_not("DL3068", "RUN pecl install channel://pecl.php.net/redis-6.1.0")
+}
+
+test "DL3068: channel-qualified names version not pinned with channel" {
+    check_catches("DL3068", "RUN pecl install pecl.php.net/redis")
+    check_on_build_catches("DL3068", "RUN pecl install pecl.php.net/redis")
+}
+
+test "DL3068: channel-qualified names version not pinned with a channel URI" {
+    check_catches("DL3068", "RUN pecl install channel://pecl.php.net/redis")
+    check_on_build_catches("DL3068", "RUN pecl install channel://pecl.php.net/redis")
+}
+
+test "DL3068: already-fixed artifacts are accepted local tgz artifact" {
+    check_catches_not("DL3068", "RUN pecl install redis-6.1.0.tgz")
+    check_on_build_catches_not("DL3068", "RUN pecl install redis-6.1.0.tgz")
+}
+
+test "DL3068: already-fixed artifacts are accepted local tgz artifact with a relative path" {
+    check_catches_not("DL3068", "RUN pecl install ./build/redis-6.1.0.tgz")
+    check_on_build_catches_not("DL3068", "RUN pecl install ./build/redis-6.1.0.tgz")
+}
+
+test "DL3068: already-fixed artifacts are accepted local tgz artifact with an absolute path" {
+    check_catches_not("DL3068", "RUN pecl install /tmp/redis-6.1.0.tgz")
+    check_on_build_catches_not("DL3068", "RUN pecl install /tmp/redis-6.1.0.tgz")
+}
+
+test "DL3068: already-fixed artifacts are accepted local package.xml descriptor" {
+    check_catches_not("DL3068", "RUN pecl install package.xml")
+    check_on_build_catches_not("DL3068", "RUN pecl install package.xml")
+}
+
+test "DL3068: already-fixed artifacts are accepted local package.xml descriptor with a path" {
+    check_catches_not("DL3068", "RUN pecl install /src/ext/package.xml")
+    check_on_build_catches_not("DL3068", "RUN pecl install /src/ext/package.xml")
+}
+
+test "DL3068: already-fixed artifacts are accepted remote https download" {
+    check_catches_not("DL3068", "RUN pecl install https://example.com/redis.tgz")
+    check_on_build_catches_not("DL3068", "RUN pecl install https://example.com/redis.tgz")
+}
+
+test "DL3068: unpinned installs are flagged version not pinned" {
+    check_catches("DL3068", "RUN pecl install redis")
+    check_on_build_catches("DL3068", "RUN pecl install redis")
+}
+
+test "DL3068: unpinned installs are flagged package name with underscore, not pinned" {
+    check_catches("DL3068", "RUN pecl install pecl_http")
+    check_on_build_catches("DL3068", "RUN pecl install pecl_http")
+}
+
+test "DL3068: unpinned installs are flagged version not pinned multiple packages" {
+    check_catches("DL3068", "RUN pecl install xdebug redis-6.1.0")
+    check_on_build_catches("DL3068", "RUN pecl install xdebug redis-6.1.0")
+}
+
+test "DL3068: unpinned installs are flagged version not pinned multiple packages and channel" {
+    check_catches("DL3068", "RUN pecl install pecl.php.net/xdebug redis-6.1.0")
+    check_on_build_catches("DL3068", "RUN pecl install pecl.php.net/xdebug redis-6.1.0")
+}
+
+test "DL3068: floating stability keywords are flagged beta state not pinned" {
+    check_catches("DL3068", "RUN pecl install redis-beta")
+    check_on_build_catches("DL3068", "RUN pecl install redis-beta")
+}
+
+test "DL3068: floating stability keywords are flagged alpha state not pinned" {
+    check_catches("DL3068", "RUN pecl install xdebug-alpha")
+    check_on_build_catches("DL3068", "RUN pecl install xdebug-alpha")
+}
+
+test "DL3068: floating stability keywords are flagged stable state not pinned" {
+    check_catches("DL3068", "RUN pecl install redis-stable")
+    check_on_build_catches("DL3068", "RUN pecl install redis-stable")
+}
+
+test "DL3068: pecl subcommands other than install are ignored pecl run install is fine" {
+    check_catches_not("DL3068", "RUN pecl run --crazy install")
+    check_on_build_catches_not("DL3068", "RUN pecl run --crazy install")
+}
+
+test "DL3068: variable-interpolated versions are accepted version pinned with a shell variable" {
+    check_catches_not("DL3068", "RUN pecl install redis-$$REDIS_VERSION")
+    check_on_build_catches_not("DL3068", "RUN pecl install redis-$$REDIS_VERSION")
+}
+
+test "DL3068: variable-interpolated versions are accepted version pinned with a braced shell variable" {
+    check_catches_not("DL3068", "RUN pecl install redis-$${REDIS_VERSION}")
+    check_on_build_catches_not("DL3068", "RUN pecl install redis-$${REDIS_VERSION}")
+}
+
+test "DL3068: variable-interpolated versions are accepted version pinned with a variable and channel" {
+    check_catches_not("DL3068", "RUN pecl install pecl.php.net/xdebug-$$XDEBUG_VERSION")
+    check_on_build_catches_not("DL3068", "RUN pecl install pecl.php.net/xdebug-$$XDEBUG_VERSION")
+}
+
+test "DL3068: variable-interpolated versions are accepted multiple packages pinned with variables" {
+    check_catches_not("DL3068", "RUN pecl install redis-$${R_VER} xdebug-$$X_VER")
+    check_on_build_catches_not("DL3068", "RUN pecl install redis-$${R_VER} xdebug-$$X_VER")
+}
+
+test "DL3068: the -D/--define flag value is ignored define value is not treated as a package" {
+    check_catches_not("DL3068", "RUN pecl install -D 'with-foo=yes' redis-6.1.0")
+    check_on_build_catches_not("DL3068", "RUN pecl install -D 'with-foo=yes' redis-6.1.0")
+}
+
+test "DL3068: the -D/--define flag value is ignored define value does not mask an unpinned package" {
+    check_catches("DL3068", "RUN pecl install -D 'with-foo=yes' redis")
+    check_on_build_catches("DL3068", "RUN pecl install -D 'with-foo=yes' redis")
+}

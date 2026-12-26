@@ -1,0 +1,210 @@
+// Converted by scripts/port-tests from ParseCopySpec.hs of language-docker. Don't edit.
+namespace dockerfile
+
+test "Copy: simple COPY" {
+    check_ast(lines([
+        "COPY . /app",
+        "COPY baz /some/long/path",
+    ]), [.Copy(Copy { sources: ["."], target: "/app" }), .Copy(Copy { sources: ["baz"], target: "/some/long/path" })])
+}
+
+test "Copy: multifiles COPY" {
+    check_ast("COPY foo bar baz /app\n", [.Copy(Copy { sources: ["foo", "bar", "baz"], target: "/app" })])
+}
+
+test "Copy: COPY with a line continuation and no space before the backslash" {
+    check_ast(lines([
+        "COPY foo.json\\",
+        "  /root/foo.json",
+    ]), [.Copy(Copy { sources: ["foo.json"], target: "/root/foo.json" })])
+}
+
+test "Copy: multifiles COPY with a line continuation and no space before the backslash" {
+    check_ast(lines([
+        "COPY foo bar\\",
+        "  baz /app",
+    ]), [.Copy(Copy { sources: ["foo", "bar", "baz"], target: "/app" })])
+}
+
+test "Copy: COPY with a line continuation that is not followed by whitespace" {
+    check_refused(lines(["COPY foo.json\\", "/root/foo.json"]))
+}
+
+test "Copy: list of quoted files" {
+    check_ast("COPY [\"foo\", \"bar\", \"baz\", \"/app\"]\n", [.Copy(Copy { sources: ["foo", "bar", "baz"], target: "/app" })])
+}
+
+test "Copy: supports windows paths" {
+    check_ast("COPY C:\\\\go C:\\\\go\n", [.Copy(Copy { sources: ["C:\\\\go"], target: "C:\\\\go" })])
+}
+
+test "Copy: does not get confused with trailing whitespace" {
+    check_ast("COPY a b  \n", [.Copy(Copy { sources: ["a"], target: "b" })])
+}
+
+test "Copy: with chown flag" {
+    check_ast("COPY --chown=user:group foo bar\n", [.Copy(Copy { sources: ["foo"], target: "bar", chown: .Some("user:group") })])
+}
+
+test "Copy: with chmod flag" {
+    check_ast("COPY --chmod=777 foo bar\n", [.Copy(Copy { sources: ["foo"], target: "bar", chmod: .Some("777") })])
+}
+
+test "Copy: with link flag" {
+    check_ast("COPY --link source /target\n", [.Copy(Copy { sources: ["source"], target: "/target", link: .Some(true) })])
+}
+
+test "Copy: with link flag explicit true" {
+    check_ast("COPY --link=true source /target\n", [.Copy(Copy { sources: ["source"], target: "/target", link: .Some(true) })])
+}
+
+test "Copy: with link flag explicit false" {
+    check_ast("COPY --link=false source /target\n", [.Copy(Copy { sources: ["source"], target: "/target", link: .Some(false) })])
+}
+
+test "Copy: with parents flag" {
+    check_ast("COPY --parents source /target\n", [.Copy(Copy { sources: ["source"], target: "/target", parents: .Some(true) })])
+}
+
+test "Copy: with parents flag explicit true" {
+    check_ast("COPY --parents=true source /target\n", [.Copy(Copy { sources: ["source"], target: "/target", parents: .Some(true) })])
+}
+
+test "Copy: with parents flag explicit false" {
+    check_ast("COPY --parents=false source /target\n", [.Copy(Copy { sources: ["source"], target: "/target", parents: .Some(false) })])
+}
+
+test "Copy: with from flag" {
+    check_ast("COPY --from=node foo bar\n", [.Copy(Copy { sources: ["foo"], target: "bar", from: .Some("node") })])
+}
+
+test "Copy: with all flags" {
+    check_ast("COPY --from=node --chmod=751 --link --chown=user:group --parents foo bar\n", [.Copy(Copy { sources: ["foo"], target: "bar", chown: .Some("user:group"), chmod: .Some("751"), link: .Some(true), parents: .Some(true), from: .Some("node") })])
+}
+
+test "Copy: with all flags in different order" {
+    check_ast("COPY --link --parents --chown=user:group --from=node --chmod=644 foo bar\n", [.Copy(Copy { sources: ["foo"], target: "bar", chown: .Some("user:group"), chmod: .Some("644"), link: .Some(true), parents: .Some(true), from: .Some("node") })])
+}
+
+test "Copy: with exclude flag" {
+    check_ast("COPY --exclude=*.tmp foo bar\n", [.Copy(Copy { sources: ["foo"], target: "bar", excludes: ["*.tmp"] })])
+}
+
+test "Copy: with multiple exclude flags" {
+    check_ast("COPY --exclude=*.tmp --exclude=*.log foo bar\n", [.Copy(Copy { sources: ["foo"], target: "bar", excludes: ["*.tmp", "*.log"] })])
+}
+
+test "Copy: with exclude and other flags" {
+    check_ast("COPY --chown=root:root --exclude=*.tmp foo bar\n", [.Copy(Copy { sources: ["foo"], target: "bar", chown: .Some("root:root"), excludes: ["*.tmp"] })])
+}
+
+test "Copy: empty heredoc" {
+    check_ast(lines(["COPY <<EOF /target", "EOF"]), [.Copy(Copy { sources: ["EOF"], target: "/target" })])
+}
+
+test "Copy: foo heredoc" {
+    check_ast(lines([
+        "COPY <<FOO /target",
+        "foo",
+        "FOO",
+    ]), [.Copy(Copy { sources: ["FOO"], target: "/target" })])
+}
+
+test "Copy: foo heredoc lowercase +extensions" {
+    check_ast(lines([
+        "COPY <<foo.txt /target",
+        "foo content",
+        "line 2",
+        "foo.txt",
+    ]), [.Copy(Copy { sources: ["foo.txt"], target: "/target" })])
+}
+
+test "Copy: foo heredoc single quoted marker" {
+    check_ast(lines([
+        "COPY <<'FOO' /target",
+        "foo",
+        "FOO",
+    ]), [.Copy(Copy { sources: ["FOO"], target: "/target" })])
+}
+
+test "Copy: foo heredoc double quoted marker" {
+    check_ast(lines([
+        "COPY <<\"FOO\" /target",
+        "foo",
+        "FOO",
+    ]), [.Copy(Copy { sources: ["FOO"], target: "/target" })])
+}
+
+test "Copy: foo heredoc +dash" {
+    check_ast(lines([
+        "COPY <<-FOO /target",
+        "foo",
+        "FOO",
+    ]), [.Copy(Copy { sources: ["FOO"], target: "/target" })])
+}
+
+test "Copy: foo heredoc single quoted marker +dash" {
+    check_ast(lines([
+        "COPY <<-'FOO' /target",
+        "foo",
+        "FOO",
+    ]), [.Copy(Copy { sources: ["FOO"], target: "/target" })])
+}
+
+test "Copy: foo heredoc double quoted marker +dash" {
+    check_ast(lines([
+        "COPY <<-\"FOO\" /target",
+        "foo",
+        "FOO",
+    ]), [.Copy(Copy { sources: ["FOO"], target: "/target" })])
+}
+
+test "Copy: multiple heredocs" {
+    check_ast(lines([
+        "COPY <<FOO <<BAR /target",
+        "foo",
+        "FOO",
+        "bar",
+        "BAR",
+    ]), [.Copy(Copy { sources: ["FOO", "BAR"], target: "/target" })])
+}
+
+test "Copy: multiple heredocs with single/double quotes and dash mixed" {
+    check_ast(lines([
+        "COPY <<FOO <<-\"BAR\" <<'FIZZ' <<-BUZZ /target",
+        "foo",
+        "FOO",
+        "bar",
+        "BAR",
+        "fizz",
+        "FIZZ",
+        "buss",
+        "BUZZ",
+    ]), [.Copy(Copy { sources: ["FOO", "BAR", "FIZZ", "BUZZ"], target: "/target" })])
+}
+
+test "Copy: foo heredoc with line continuations" {
+    check_ast(lines([
+        "COPY <<FOO /target",
+        "foo \\",
+        "bar",
+        "FOO",
+    ]), [.Copy(Copy { sources: ["FOO"], target: "/target" })])
+}
+
+test "Copy: heredoc followed by another instruction" {
+    check_ast(lines([
+        "COPY <<EOF /target",
+        "content",
+        "EOF",
+        "COPY a b",
+    ]), [.Copy(Copy { sources: ["EOF"], target: "/target" }), .Copy(Copy { sources: ["a"], target: "b" })])
+}
+
+test "Copy: empty heredoc followed by a comment" {
+    check_ast(lines([
+        "COPY <<EOF /target",
+        "EOF",
+        "# comment",
+    ]), [.Copy(Copy { sources: ["EOF"], target: "/target" }), .Comment(" comment")])
+}

@@ -1,0 +1,9 @@
+/// DL3050: labels that aren't in the schema, when it's strict.
+namespace rules
+
+pub fn dl3050(d: Dockerfile, settings: Settings) -> Vec<Finding> {
+    if !settings.strict_labels { return [] }
+    Problem { code: "DL3050", severity: .Info, message: "Superfluous label(s) present." }.where_step(d.steps) { s =>
+        s.instruction is .Label(pairs) && pairs.any { p => !settings.label_schema.any({ l => l.name == p.key }) }
+    }
+}

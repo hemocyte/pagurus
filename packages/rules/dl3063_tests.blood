@@ -1,0 +1,14 @@
+// Converted by scripts/port-tests from DL3063Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3063: not ok: stage name `scratch`" {
+    check_catches("DL3063", "FROM foo:bar AS scratch")
+}
+
+test "DL3063: not ok: stage name `context`" {
+    check_catches("DL3063", "FROM foo:bar AS context")
+}
+
+test "DL3063: ok: stage name `foobar`" {
+    check_catches_not("DL3063", "FROM foo:bar AS foobar")
+}

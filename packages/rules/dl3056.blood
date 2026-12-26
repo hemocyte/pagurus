@@ -1,0 +1,56 @@
+/// DL3056: labels that aren't a semantic version.
+namespace rules
+
+pub fn dl3056(d: Dockerfile, settings: Settings) -> Vec<Finding> {
+    bad_labels(
+        d,
+        settings.labels_of(.Semver),
+        "DL3056",
+        { name => "Label `$name` does not conform to semantic versioning." },
+        { value => !is_version(value) },
+    )
+}
+
+/// Whether Haskell's `semver` reads a text as a version. It's more lenient than the
+/// standard: numbers may start with a zero, and the parts after `-` and `+` may be
+/// empty or end with a dot.
+priv fn is_version(text: str) -> bool {
+    let chars = [c for c: u32 in text.chars()]
+    let at: u64 = 0
+    for i in 0..3 {
+        if i > 0 {
+            if !is_at(chars, at, '.') { return false }
+            at += 1
+        }
+        let start = at
+        // The numbers are 64-bit and wrap, and must not end up negative.
+        let value: i64 = 0
+        while at < chars.len() && is_digit(chars[at]) {
+            value = value.wrapping_mul(10).wrapping_add((chars[at] - '0').to_i64())
+            at += 1
+        }
+        if at == start || value < 0 { return false }
+    }
+    let marks: Vec<u32> = ['-', '+']
+    for mark in marks {
+        if is_at(chars, at, mark) { at = version_identifiers(chars, at + 1) }
+    }
+    at == chars.len()
+}
+
+/// The end of identifiers that each may have a dot after them.
+priv fn version_identifiers(chars: Vec<u32>, from: u64) -> u64 {
+    let at = from
+    let dot_allowed = false
+    while at < chars.len() {
+        if is_ascii_letter(chars[at]) || is_digit(chars[at]) || chars[at] == '-' {
+            dot_allowed = true
+        } else if chars[at] == '.' && dot_allowed {
+            dot_allowed = false
+        } else {
+            return at
+        }
+        at += 1
+    }
+    at
+}

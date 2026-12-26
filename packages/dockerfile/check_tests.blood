@@ -1,0 +1,44 @@
+// What the converted tests call.
+namespace dockerfile
+
+priv fn lines(items: Vec<str>) -> str {
+    let out = ""
+    for item in items { out.push("$item\n") }
+    out
+}
+
+priv fn parse_text(text: str) -> Result<Vec<Positioned>, ParseError> { parse(decode(std.bytes.of_str(text)), "<string>") }
+
+/// Upstream keeps mounts in a set, so their order doesn't count.
+priv fn same(a: Instruction, b: Instruction) -> bool {
+    if a is .Run(x) && b is .Run(y) {
+        if x.args != y.args || x.flags.security != y.flags.security || x.flags.network != y.flags.network { return false }
+        if x.flags.mounts.len() != y.flags.mounts.len() { return false }
+        for m in x.flags.mounts {
+            if !y.flags.mounts.contains(m) { return false }
+        }
+        return true
+    }
+    a == b
+}
+
+priv fn check_ast(text: str, want: Vec<Instruction>) {
+    match parse_text(text) {
+        .Ok(got) => {
+            assert got.len() == want.len()
+            for i in 0..want.len() {
+                if !same(got[i].instruction, want[i]) { assert got[i].instruction == want[i] }
+            }
+        }
+        .Err(error) => { assert error.message == "" }
+    }
+}
+
+priv fn check_refused(text: str) { assert parse_text(text) is .Err(_) }
+
+priv fn check_parses(bytes: [u8]) {
+    match parse(decode(bytes), "<string>") {
+        .Ok(tree) => { assert tree.len() > 0 }
+        .Err(error) => { assert error.message == "" }
+    }
+}

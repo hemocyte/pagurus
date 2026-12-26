@@ -1,0 +1,39 @@
+/// DL4006: pipes in a shell that ignores all but the last exit status.
+namespace rules
+
+pub fn dl4006(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL4006",
+        severity: .Warning,
+        message: "Set the SHELL option -o pipefail before RUN with a pipe in it. If you are using /bin/sh in an alpine image or if your shell is symlinked to busybox then consider explicitly setting your SHELL to /bin/ash, or disable this check",
+    }
+    let current: Option<str> = .None
+    let safe = false
+    let stages: Map<str, bool> = Map.new()
+    let out: Vec<Finding> = []
+    for s in d.steps {
+        match s.instruction {
+            .From(base) => {
+                current = base.alias.clone()
+                // A stage has the `SHELL` of the stage it's built on.
+                safe = base.image.registry is .None && stages.get_view(base.image.name) is .Some(true)
+                if current is .Some(name) { stages.insert(name.clone(), safe) }
+            }
+            .Shell(_) => {
+                safe = is_non_posix(script_of(s.instruction)) || s.script.any(sets_pipefail)
+                if current is .Some(name) { stages.insert(name.clone(), safe) }
+            }
+            .Run(_) => {
+                if !safe && s.script.has_pipes && !heredoc_sets_pipefail(script_of(s.instruction)) { out.push(problem.at(s.line)) }
+            }
+            _ => ()
+        }
+    }
+    out
+}
+
+priv fn is_non_posix(shell: view str) -> bool { NON_POSIX_SHELLS.any { name => shell.starts_with(name) } }
+
+priv fn sets_pipefail(c: Command) -> bool {
+    is_any_of(base_name(c.name), ["bash", "zsh", "ash"]) && c.has_flag(["o"]) && c.has_arg("pipefail")
+}

@@ -1,0 +1,295 @@
+/// The commands in a shell script, the way hadolint's rules look at them.
+namespace rules
+
+/// A script and what the rules need to know about it.
+@derive(Default)
+pub struct Script {
+    /// Each command once, in the order they start.
+    pub commands: Vec<Command> = []
+    /// How many commands hadolint counts: each one once for itself and once for each
+    /// wrapper around it.
+    pub count: u64 = 0
+    pub has_pipes: bool = false
+    /// Set when the script is beyond the limits of the shell parser, which leaves
+    /// it without commands.
+    pub unsupported: Option<shell.Limit> = .None
+}
+
+/// An argument, or a flag taken from one. `id` grows with the position of the
+/// argument and is the same for a flag and the argument it's in.
+@derive(Eq, Show)
+pub struct Part {
+    pub text: str
+    pub id: u64
+}
+
+@derive(Eq, Show)
+pub struct Command {
+    pub name: str
+    pub args: Vec<Part>
+    /// `--name=x` as `name` and `-abc` as `a`, `b` and `c`.
+    pub flags: Vec<Part>
+}
+
+pub fn Script.read(text: str) -> Script {
+    let script = Script {}
+    match shell.parse(text) {
+        .Script(tree) => {
+            // The commands that are inside the wrappers seen last.
+            let wrapped: Vec<shell.NodeId> = []
+            for id in tree.walk() {
+                if tree.kind(id) is .Pipe(_) { script.has_pipes = true }
+                let .Some((command, wrappers)) = simple_command(tree, id, 0) else { continue }
+                if !wrapped.is_empty() && wrapped[wrapped.len() - 1] == command {
+                    // This one was read with its outermost wrapper.
+                    if id == command { wrapped.truncate(wrapped.len() - 1) }
+                    continue
+                }
+                if id != command { wrapped.push(command) }
+                if read_command(tree, command) is .Some(c) {
+                    script.count += wrappers + 1
+                    script.commands.push(c)
+                }
+            }
+        }
+        .Invalid(_) => ()
+        .Unsupported(limit) => script.unsupported = .Some(limit)
+    }
+    script
+}
+
+pub fn Command.new(move name: str, move args: Vec<Part>) -> Command {
+    let flags: Vec<Part> = []
+    for arg in args {
+        if arg.text == "--" || arg.text == "-" { continue }
+        if arg.text.starts_with("--") {
+            flags.push(Part { text: before(arg.text[2..], "=").to_owned(), id: arg.id })
+        } else if arg.text.starts_with("-") {
+            for c: u32 in arg.text[1..].chars() { flags.push(Part { text: std.text.from_scalar(c), id: arg.id }) }
+        }
+    }
+    Command { name, args, flags }
+}
+
+/// The simple command at `id`, looking through redirections and directives, and how
+/// many of those are around it. `outside` is how many there are around `id`.
+priv fn simple_command(tree: shell.Tree, id: shell.NodeId, outside: u64) -> Option<(shell.NodeId, u64)> {
+    match tree.kind(id) {
+        .Redirected { command, .. } | .Annotated { command, .. } => simple_command(tree, command, outside + 1)
+        .SimpleCommand { .. } => .Some((id, outside))
+        _ => .None
+    }
+}
+
+priv fn read_command(tree: shell.Tree, id: shell.NodeId) -> Option<Command> {
+    let .SimpleCommand { words, .. } = tree.kind(id) else { return .None }
+    if words.is_empty() { return .None }
+    let name = command_name(tree, words)?
+    let args: Vec<Part> = Vec.with_capacity(words.len() - 1)
+    for word in words[1..] { args.push(Part { text: simplified(tree, word), id: word.index }) }
+    .Some(Command.new(move name, move args))
+}
+
+/// The command that runs, such as `ls` in `exec ls`, or `.None` if that depends on
+/// an expansion.
+priv fn command_name(tree: shell.Tree, words: Vec<shell.NodeId>) -> Option<str> {
+    let name = shell.literal_text(tree.nodes, words[0])?
+    let actual: Option<shell.NodeId> = match name {
+        "busybox" | "builtin" | "command" | "run" => {
+            if words.len() > 1 && !is_flag(tree, words[1]) { .Some(words[1]) } else { .None }
+        }
+        "exec" => exec_command(tree, words)
+        _ => .None
+    }
+    if actual is .Some(id) { return shell.literal_text(tree.nodes, id) }
+    .Some(name)
+}
+
+/// Whether the first part of a word is unquoted text that starts with a dash.
+priv fn is_flag(tree: shell.Tree, id: shell.NodeId) -> bool {
+    match tree.kind(id) {
+        .Word(parts) | .DoubleQuoted(parts) => {
+            for part in parts {
+                if tree.kind(part) is .DoubleQuoted(inside) && inside.is_empty() { continue }
+                return is_flag(tree, part)
+            }
+            false
+        }
+        .Literal(text) => text.starts_with("-")
+        _ => false
+    }
+}
+
+/// The word after the options of `exec`, which are `-c`, `-l` and `-a name`.
+priv fn exec_command(tree: shell.Tree, words: Vec<shell.NodeId>) -> Option<shell.NodeId> {
+    let at: u64 = 1
+    while at < words.len() {
+        let text = shell.literal_or(tree.nodes, words[at], "\0")
+        if text == "--" { return words.get_cloned(at + 1) }
+        if !text.starts_with("-") { return .Some(words[at]) }
+        // A dash alone has no options in it, and there are no long ones.
+        let value: Option<bool> = .None
+        for c: u32 in text[1..].chars() {
+            // The rest is the value of `-a`.
+            if value is .Some(_) {
+                value = .Some(true)
+            } else if c == 'a' {
+                value = .Some(false)
+            } else if c != 'c' && c != 'l' {
+                return .None
+            }
+        }
+        if value == Option<bool>.Some(false) { at += 1 }
+        if at >= words.len() { return .None }
+        at += 1
+    }
+    .None
+}
+
+/// The text of a word with variables as `$${name}`.
+priv fn simplified(tree: shell.Tree, id: shell.NodeId) -> str {
+    // Most words are one piece of plain text.
+    if tree.kind(id) is .Word(parts) && parts.len() == 1 && tree.kind(parts[0]) is .Literal(text) { return text.clone() }
+    let out = ""
+    push_simplified(mut out, tree, id)
+    out
+}
+
+priv fn push_simplified(mut out: str, tree: shell.Tree, id: shell.NodeId) {
+    match tree.kind(id) {
+        .Word(parts) | .DoubleQuoted(parts) => {
+            for part in parts { push_simplified(mut out, tree, part) }
+        }
+        .SingleQuoted(text) | .DollarSingleQuoted(text) | .Glob(text) | .Literal(text) | .ParameterOperator(text) => {
+            out.push(text)
+        }
+        .Parameter { content, .. } => {
+            out.push("$${")
+            push_simplified(mut out, tree, content)
+            out.push("}")
+        }
+        .DollarArithmetic(_) | .Backticks(_) => out.push("$${VAR}")
+        .CommandSubstitution(commands) => {
+            out.push("$${")
+            for command in commands { push_simplified(mut out, tree, command) }
+            out.push("}")
+        }
+        .Pipeline { commands, .. } => {
+            if commands.len() == 1 { push_simplified(mut out, tree, commands[0]) }
+        }
+        .SimpleCommand { words, .. } => {
+            for word in words { push_simplified(mut out, tree, word) }
+        }
+        .Redirected { command, .. } | .Annotated { command, .. } => push_simplified(mut out, tree, command)
+        .ArithSequence(items) => {
+            if items.len() == 1 && tree.kind(items[0]) is .ArithExpansion(parts) {
+                for part in parts { push_simplified(mut out, tree, part) }
+            }
+        }
+        _ => ()
+    }
+}
+
+// Questions about scripts
+
+pub fn Script.any(s: Script, check: Command -> bool from { check }) -> bool {
+    for c in s.commands {
+        if check(c) { return true }
+    }
+    false
+}
+
+/// The position of the first command that passes `check`.
+pub fn Script.find(s: Script, check: Command -> bool from { check }) -> Option<u64> {
+    for i in 0..s.commands.len() {
+        if check(s.commands[i]) { return .Some(i) }
+    }
+    .None
+}
+
+pub fn Script.uses(s: Script, program: str) -> bool { s.any { c => c.name == program } }
+
+// Questions about commands
+
+/// Whether this is one of `names` with at least one of `args`.
+pub fn Command.runs(c: Command, names: [str], args: [str]) -> bool {
+    is_any_of(c.name, names) && c.args.any { a => is_any_of(a.text, args) }
+}
+
+/// Whether this is `name` with all of `args`, in any order.
+pub fn Command.runs_all(c: Command, name: str, args: [str]) -> bool {
+    c.name == name && !args.any { a => !c.has_arg(a) }
+}
+
+pub fn Command.has_arg(c: Command, text: str) -> bool { c.args.any { a => a.text == text } }
+
+pub fn Command.has_flag(c: Command, flags: [str]) -> bool { c.flags.any { f => is_any_of(f.text, flags) } }
+
+pub fn Command.count_flag(c: Command, flag: str) -> u64 {
+    let count: u64 = 0
+    for f in c.flags {
+        if f.text == flag { count += 1 }
+    }
+    count
+}
+
+/// Whether `run` comes up in the arguments without anything in between.
+pub fn Command.has_run(c: Command, run: [str]) -> bool {
+    for from in 0..c.args.len() {
+        if from + run.len() > c.args.len() { return false }
+        let same = true
+        for i in 0..run.len() {
+            if c.args[from + i].text != run[i] { same = false }
+        }
+        if same { return true }
+    }
+    false
+}
+
+/// The arguments that aren't flags.
+pub fn Command.plain_args(c: Command) -> Vec<str> {
+    [a.text.clone() for a in c.args if !c.flags.any({ f => f.id == a.id })]
+}
+
+/// The argument after each use of `flag`.
+pub fn Command.values_of(c: Command, flag: str) -> Vec<str> {
+    let ids: Vec<u64> = []
+    for f in c.flags {
+        if f.text == flag && c.next_id(f.id) is .Some(id) { ids.push(id) }
+    }
+    [a.text.clone() for a in c.args if ids.contains(a.id)]
+}
+
+/// The command without the values of `flags`. A flag that has its value in itself,
+/// `--flag=value`, keeps the argument after it.
+pub fn Command.without_values(c: Command, flags: [str]) -> Command {
+    let dropped: Vec<u64> = []
+    for f in c.flags {
+        if !is_any_of(f.text, flags) { continue }
+        if c.args.any({ a => a.id == f.id && a.text.contains("=") }) { continue }
+        if c.next_id(f.id) is .Some(id) { dropped.push(id) }
+    }
+    Command {
+        name: c.name.clone(),
+        args: [a.clone() for a in c.args if !dropped.contains(a.id)],
+        flags: c.flags.clone(),
+    }
+}
+
+/// The id of the argument after the one with id `after`.
+pub fn Command.next_id(c: Command, after: u64) -> Option<u64> {
+    for a in c.args {
+        if a.id > after { return .Some(a.id) }
+    }
+    .None
+}
+
+pub fn Command.is_pip_install(c: Command) -> bool {
+    if c.name.starts_with("pip") && !c.name.starts_with("pipenv") && c.has_arg("install") { return true }
+    c.name.starts_with("python") && c.has_run(["-m", "pip", "install"])
+}
+
+/// Whether this is an `rm` that removes one of `paths` with everything in it.
+pub fn Command.removes_all(c: Command, paths: [str]) -> bool {
+    c.name == "rm" && c.has_flag(["r", "R", "recursive"]) && c.plain_args().any { a => is_any_of(a, paths) }
+}

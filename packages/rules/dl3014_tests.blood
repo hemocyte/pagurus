@@ -1,0 +1,62 @@
+// Converted by scripts/port-tests from DL3014Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3014: apt-get auto yes" {
+    check_catches("DL3014", "RUN apt-get install python")
+    check_on_build_catches("DL3014", "RUN apt-get install python")
+}
+
+test "DL3014: Insufficient Quiet Levels apt-get -q" {
+    check_catches("DL3014", "RUN apt-get install -q python")
+    check_on_build_catches("DL3014", "RUN apt-get install -q python")
+}
+
+test "DL3014: Insufficient Quiet Levels apt-get --quiet" {
+    check_catches("DL3014", "RUN apt-get install --quiet python")
+    check_on_build_catches("DL3014", "RUN apt-get install -q python")
+}
+
+test "DL3014: apt-get yes shortflag" {
+    check_catches_not("DL3014", "RUN apt-get install -yq python")
+    check_on_build_catches_not("DL3014", "RUN apt-get install -yq python")
+}
+
+test "DL3014: apt-get yes different pos" {
+    check_catches_not("DL3014", "RUN apt-get install -y python")
+    check_on_build_catches_not("DL3014", "RUN apt-get install -y python")
+}
+
+test "DL3014: apt-get with auto yes" {
+    check_catches_not("DL3014", "RUN apt-get -y install python")
+    check_on_build_catches_not("DL3014", "RUN apt-get -y install python")
+}
+
+test "DL3014: apt-get with auto expanded yes" {
+    check_catches_not("DL3014", "RUN apt-get --yes install python")
+    check_on_build_catches_not("DL3014", "RUN apt-get --yes install python")
+}
+
+test "DL3014: apt-get with assume-yes" {
+    check_catches_not("DL3014", "RUN apt-get --assume-yes install python")
+    check_on_build_catches_not("DL3014", "RUN apt-get --assume-yes install python")
+}
+
+test "DL3014: Quiet level 2 implies assume-yes apt-get -qq" {
+    check_catches_not("DL3014", "RUN apt-get install -qq python")
+    check_on_build_catches_not("DL3014", "RUN apt-get install -qq python")
+}
+
+test "DL3014: Quiet level 2 implies assume-yes apt-get -q -q" {
+    check_catches_not("DL3014", "RUN apt-get install -q -q python")
+    check_on_build_catches_not("DL3014", "RUN apt-get install -q -q python")
+}
+
+test "DL3014: Quiet level 2 implies assume-yes apt-get -q=2" {
+    check_catches_not("DL3014", "RUN apt-get install -q=2 python")
+    check_on_build_catches_not("DL3014", "RUN apt-get install -q=2 python")
+}
+
+test "DL3014: Quiet level 2 implies assume-yes apt-get --quiet --quiet" {
+    check_catches_not("DL3014", "RUN apt-get install --quiet --quiet python")
+    check_on_build_catches_not("DL3014", "RUN apt-get install --quiet --quiet python")
+}

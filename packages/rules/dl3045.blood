@@ -1,0 +1,23 @@
+/// DL3045: `COPY` to a relative path without a `WORKDIR`.
+namespace rules
+
+pub fn dl3045(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3045",
+        severity: .Warning,
+        message: "`COPY` to a relative destination without `WORKDIR` set.",
+    }
+    let workdir = StageMark {}
+    let out: Vec<Finding> = []
+    for s in d.steps {
+        match s.instruction {
+            .From(base) => workdir.enter(base)
+            .Workdir(_) => workdir.mark()
+            .Copy(copy) => {
+                if !workdir.holds() && !is_absolute(drop_quotes(copy.target)) { out.push(problem.at(s.line)) }
+            }
+            _ => ()
+        }
+    }
+    out
+}

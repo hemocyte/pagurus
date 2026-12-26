@@ -1,0 +1,17 @@
+// Converted by scripts/port-tests from DL3065Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3065: ok: FROM no --platform" {
+    check_catches_not("DL3065", "FROM alpine:3.24")
+}
+
+test "DL3065: ok: FROM --platform not $$TARGETPLATFORM" {
+    check_catches_not("DL3065", "FROM --platform=$$FOOBAR alpine:3.24")
+    check_catches_not("DL3065", "FROM --platform=foobar alpine:3.24")
+    check_catches_not("DL3065", "FROM --platform=foobar/arm64 alpine:3.24")
+}
+
+test "DL3065: not ok: FROM --platform=$$TARGETPLATFORM" {
+    check_catches("DL3065", "FROM --platform=$$TARGETPLATFORM alpine:3.24")
+    check_catches("DL3065", "FROM --platform=$${TARGETPLATFORM} alpine:3.24")
+}

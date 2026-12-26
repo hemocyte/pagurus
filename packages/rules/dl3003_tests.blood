@@ -1,0 +1,10 @@
+// Converted by scripts/port-tests from DL3003Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3003: ok using WORKDIR" {
+    check_catches_not("DL3003", "WORKDIR /opt")
+}
+
+test "DL3003: not ok using cd" {
+    check_catches("DL3003", "RUN cd /opt")
+}

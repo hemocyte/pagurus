@@ -1,0 +1,138 @@
+/// The values in a YAML file, refused where HsYAML refuses them for hadolint.
+///
+/// A value names the values in it by their place in the file and doesn't contain them.
+/// Aliases can make a small file stand for a huge tree, which nothing has to build.
+namespace config
+
+pub enum Value {
+    Null
+    Bool { on: bool }
+    Int
+    Float
+    Text { text: str }
+    /// Something with a tag that isn't known.
+    Unknown { tag: str }
+    List { items: Vec<yaml.NodeId> }
+    Map { entries: Vec<(yaml.NodeId, yaml.NodeId)> }
+}
+
+/// A value for messages about types.
+pub fn Value.type_name(v: Value) -> str {
+    match v {
+        .Null => "!!null"
+        .Bool(_) => "!!bool"
+        .Int => "!!int"
+        .Float => "!!float"
+        .Text(_) => "!!str"
+        .Unknown(tag) => "a value with the tag $tag"
+        .List(_) => "a list"
+        .Map(_) => "a mapping"
+    }
+}
+
+/// A file with one document that has no mistakes in it, or what's wrong with it.
+pub fn read_document(bytes: [u8]) -> Result<yaml.Doc, str> {
+    let options = yaml.Options { allow_duplicate_keys: false, validate_aliases: true }
+    let text = to_utf8(bytes)?
+    if bad_directive(std.text.from_utf8_lossy(text)) is .Some(line) { return .Err("invalid directive: $line") }
+    match move (try yaml.parse_all_bytes_with(text, options)) {
+        .Ok(doc) => {
+            if doc.doc_count() == 0 { return .Err("empty YAML stream") }
+            if doc.doc_count() > 1 { return .Err("unexpected multiple YAML documents") }
+            if doc.doc_root(0) is .Some(root) { check_values(doc, root)? }
+            .Ok(move doc)
+        }
+        .Err(error) => .Err("${error.msg} at line ${error.line}, column ${error.col}")
+    }
+}
+
+/// Goes over every value once.
+priv fn check_values(doc: yaml.Doc, id: yaml.NodeId) -> Result<(), str> {
+    if doc.kind(id) is .Alias { return .Ok(()) }
+    match value_at(doc, id)? {
+        .List(items) => { for item in items { check_values(doc, item)? } }
+        .Map(entries) => {
+            for entry in entries {
+                check_values(doc, entry.0)?
+                check_values(doc, entry.1)?
+            }
+        }
+        _ => ()
+    }
+    .Ok(())
+}
+
+/// A directive that starts like `%YAML` or `%TAG` but goes on differently. Blood's
+/// parser takes it for an unknown one.
+priv fn bad_directive(text: str) -> Option<str> {
+    for line in text.split("\n") {
+        if !line.starts_with("%") { return .None }
+        for name in ["%YAML", "%TAG"] {
+            if !line.starts_with(name) { continue }
+            let rest = line[name.len()..]
+            if !rest.starts_with(" ") && !rest.starts_with("\t") { return .Some(line.clone()) }
+        }
+    }
+    .None
+}
+
+pub fn value_at(doc: yaml.Doc, start: yaml.NodeId) -> Result<Value, str> {
+    let id = start
+    if doc.kind(start) is .Alias {
+        match doc.resolve(start) {
+            .Some(target) => id = target
+            .None => return .Err("anchor not found")
+        }
+    }
+    let tag = tag_of(doc, id)
+    match doc.kind(id) {
+        .Scalar | .Alias | .Doc => scalar_at(doc, id, tag)
+        .Seq => {
+            let items: Vec<yaml.NodeId> = []
+            let child = doc.first_child(id)
+            while child is .Some(c) {
+                items.push(c)
+                child = doc.next_child(id, c)
+            }
+            .Ok(if plain_tag(tag, "seq") { .List(items) } else { .Unknown(tag) })
+        }
+        .Map => {
+            let entries: Vec<(yaml.NodeId, yaml.NodeId)> = []
+            let child = doc.first_child(id)
+            while child is .Some(key) {
+                child = doc.next_child(id, key)
+                if child is .Some(value) {
+                    entries.push((key, value))
+                    child = doc.next_child(id, value)
+                }
+            }
+            .Ok(if plain_tag(tag, "map") { .Map(entries) } else { .Unknown(tag) })
+        }
+    }
+}
+
+/// The tag of a node, with `!!` for the usual prefix, or nothing.
+priv fn tag_of(doc: yaml.Doc, id: yaml.NodeId) -> str {
+    match doc.tag(id) {
+        .Some(bytes) => std.text.from_utf8_lossy(bytes).replace("tag:yaml.org,2002:", "!!")
+        .None => ""
+    }
+}
+
+priv fn plain_tag(tag: str, kind: str) -> bool { tag.is_empty() || tag == "!" || tag == "!!$kind" }
+
+priv fn scalar_at(doc: yaml.Doc, id: yaml.NodeId, tag: str) -> Result<Value, str> {
+    let text = std.text.from_utf8_lossy(doc.as_bytes(id))
+    let style = doc.scalar_style(id)
+    // YAML has byte order marks only at the start of a document and in quotes.
+    if text.contains("\u{feff}") && !(style is .Single) && !(style is .Double) { return .Err("unexpected byte order mark") }
+    let quoted = !(style is .Plain)
+    if tag == "!" || tag == "!!str" || (tag.is_empty() && quoted) { return .Ok(.Text(text)) }
+    let known: Vec<str> = ["!!null", "!!bool", "!!int", "!!float"]
+    if !tag.is_empty() && !known.contains(tag) { return .Ok(.Unknown(tag.clone())) }
+    if doc.is_null(id) { return .Ok(.Null) }
+    if doc.as_bool(id) is .Some(on) { return .Ok(.Bool(on)) }
+    if doc.as_i64(id) is .Some(_) { return .Ok(.Int) }
+    if doc.as_f64(id) is .Some(_) { return .Ok(.Float) }
+    if tag.is_empty() { .Ok(.Text(text)) } else { .Err("invalid $tag \"$text\"") }
+}

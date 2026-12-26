@@ -1,0 +1,17 @@
+// Converted by scripts/port-tests from DL3054Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3054: not ok with label not containing SPDX identifier" {
+    check_catches_with(Settings { label_schema: [Label { name: "spdxlabel", kind: .Spdx }] }, "DL3054", "LABEL spdxlabel=\"not-spdx\"")
+    check_on_build_catches_with(Settings { label_schema: [Label { name: "spdxlabel", kind: .Spdx }] }, "DL3054", "LABEL spdxlabel=\"not-spdx\"")
+}
+
+test "DL3054: ok with label containing SPDX identifier" {
+    check_catches_not_with(Settings { label_schema: [Label { name: "spdxlabel", kind: .Spdx }] }, "DL3054", "LABEL spdxlabel=\"BSD-3-Clause\"")
+    check_on_build_catches_not_with(Settings { label_schema: [Label { name: "spdxlabel", kind: .Spdx }] }, "DL3054", "LABEL spdxlabel=\"MIT\"")
+}
+
+test "DL3054: ok with other label not containing SPDX identifier" {
+    check_catches_not_with(Settings { label_schema: [Label { name: "spdxlabel", kind: .Spdx }] }, "DL3054", "LABEL other=\"fooo\"")
+    check_on_build_catches_not_with(Settings { label_schema: [Label { name: "spdxlabel", kind: .Spdx }] }, "DL3054", "LABEL other=\"bar\"")
+}

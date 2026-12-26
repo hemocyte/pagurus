@@ -1,0 +1,12 @@
+/// DL3007: the tag `latest`.
+namespace rules
+
+pub fn dl3007(d: Dockerfile) -> Vec<Finding> {
+    Problem {
+        code: "DL3007",
+        severity: .Warning,
+        message: "Using latest is prone to errors if the image will ever update. Pin the version explicitly to a release tag",
+    }.where_step(d.steps) { s =>
+        s.instruction is .From(base) && base.digest is .None && (base.tag ?? "") == "latest"
+    }
+}

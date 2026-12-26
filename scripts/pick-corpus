@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Chose the real Dockerfiles that the comparison uses. Running it again makes a new
+corpus, so that's only for when a fresh set of held-out files is needed.
+
+    scripts/pick-corpus SEED [--add N [--having REGEX]]
+
+For each repository in corpus/repositories.txt it takes the current commit, picks files at
+random, up to a limit for each repository, and writes corpus/dockerfiles.tsv with the commit
+and SHA-256 of each. A fifth of the files, also at random, go to corpus/held-out.txt.
+With `--add N` it keeps the present files, all of which stop being held out, and adds N new
+ones, all held out. `--having` adds only files that match, for kinds that are rare, and
+leaves the files that are held out as they are.
+"""
+import argparse, hashlib, pathlib, random, re, shutil, subprocess, urllib.parse, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CLONES = ROOT / ".tools/corpus/clones"
+REAL = ROOT / ".tools/corpus/real"
+NAME = re.compile(r"(?i)(^|/)([^/]*[._-])?(docker|container)file([._-][^/]*)?$")
+NOT = re.compile(r"(?i)\.(go|py|js|ts|rb|sh|md|rst|java|json|html|svg|png|vim|lua|rs|php|cs|toml|xml|dockerignore)$|ignore$")
+MANIFEST = ROOT / "corpus/dockerfiles.tsv"
+HELD = ROOT / "corpus/held-out.txt"
+
+
+def listing(line):
+    """The commit and the paths of the Dockerfiles of a repository, given as `owner/name` or
+    `owner/name@commit`."""
+    repository, _, commit = line.partition("@")
+    place = CLONES / line.replace("/", "__")
+    if commit and not place.exists():
+        for command in (["init", "--quiet", place], ["-C", place, "fetch", "--quiet", "--depth", "1", "--filter=blob:none",
+                        f"https://github.com/{repository}", commit], ["-C", place, "update-ref", "HEAD", "FETCH_HEAD"]):
+            subprocess.run(["git", *command], check=True)
+    if not place.exists():
+        done = subprocess.run(["git", "clone", "--quiet", "--depth", "1", "--filter=blob:none", "--no-checkout",
+                               f"https://github.com/{repository}", place], capture_output=True, text=True)
+        if done.returncode:
+            print(f"skipped {repository}: {done.stderr.strip()[:100]}")
+            return repository, None, []
+    git = lambda *args: subprocess.run(["git", "-C", place, *args], capture_output=True, text=True, check=True).stdout
+    paths = [p for p in git("ls-tree", "-r", "--name-only", "-z", "HEAD").split("\0") if NAME.search(p) and not NOT.search(p)]
+    return repository, git("rev-parse", "HEAD").strip(), paths
+
+
+def download(item):
+    repository, commit, path = item
+    url = f"https://raw.githubusercontent.com/{repository}/{commit}/{urllib.parse.quote(path)}"
+    try:
+        with urllib.request.urlopen(url, timeout=30) as answer:
+            return item, answer.read(400_000)
+    except OSError as error:
+        print(f"skipped {repository}/{path}: {error}")
+        return item, None
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("seed", type=int)
+    parser.add_argument("--add", type=int, default=0)
+    parser.add_argument("--having", type=lambda x: re.compile(x.encode(), re.I | re.M))
+    parser.add_argument("--each", type=int, default=9, help="files from one repository at most")
+    options = parser.parse_args()
+    rng = random.Random(options.seed)
+    repositories = [x.split()[0] for x in (ROOT / "corpus/repositories.txt").read_text().splitlines() if x and x[0] != "#"]
+    CLONES.mkdir(parents=True, exist_ok=True)
+    REAL.mkdir(parents=True, exist_ok=True)
+    with ThreadPoolExecutor(8) as pool:
+        listed = list(pool.map(listing, repositories))
+    old = [x.split("\t") for x in MANIFEST.read_text().splitlines()[1:]] if options.add else []
+    have = {(x[1], x[3]) for x in old}
+    chosen = []
+    for repository, commit, paths in listed:
+        paths = [p for p in paths if (repository, p) not in have]
+        chosen += [(repository, commit, p) for p in rng.sample(paths, min(options.each, len(paths)))]
+    rng.shuffle(chosen)
+    if options.add and not options.having:
+        chosen = rng.sample(chosen, min(len(chosen), options.add * 2))
+    with ThreadPoolExecutor(8) as pool:
+        found = list(pool.map(download, chosen))
+    seen, rows = {x[4] for x in old}, []
+    for (repository, commit, path), data in found:
+        digest = hashlib.sha256(data or b"").hexdigest()
+        if not data or digest in seen or (options.having and not options.having.search(data)) or (options.add and len(rows) == options.add):
+            continue
+        seen.add(digest)
+        identity = digest[:12]
+        (REAL / identity).write_bytes(data)
+        rows.append([identity, repository, commit, path, digest])
+    held = [x[0] for x in rows] if options.add else rng.sample([x[0] for x in rows], round(len(rows) / 5))
+    if options.having:
+        held += HELD.read_text().split()
+    header = "id\trepository\tcommit\tpath\tsha256\n"
+    MANIFEST.write_text(header + "".join("\t".join(x) + "\n" for x in sorted(old + rows, key=lambda x: (x[1], x[3]))))
+    HELD.write_text("".join(f"{x}\n" for x in sorted(held)))
+    print(f"seed {options.seed}: {len(old) + len(rows)} files, {len(held)} held out")
+
+
+main()

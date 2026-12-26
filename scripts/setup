@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Fetches everything the checks compare against into .tools/, which git ignores.
+# Every download is pinned: archives and binaries by SHA-256, git sources by commit.
+#
+#   scripts/setup             the program and source of hadolint and what it was built with
+#   scripts/setup --library   also the Haskell libraries in it, to read
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+tools=$root/.tools
+mkdir -p "$tools/bin" "$tools/dl" "$tools/src"
+
+has_sum() { # file sha256
+  [ -f "$1" ] && echo "$2  $1" | shasum --algorithm 256 --check --status
+}
+
+fetch() { # url file sha256
+  local url=$1 file=$tools/dl/$2 sum=$3
+  if ! has_sum "$file" "$sum"; then
+    echo "fetching $2"
+    curl --fail --silent --show-error --location --retry 3 --output "$file.part" "$url"
+    if ! has_sum "$file.part" "$sum"; then
+      echo "setup: $2 does not have the pinned SHA-256 $sum" >&2
+      rm -f "$file.part"
+      exit 1
+    fi
+    mv "$file.part" "$file"
+  fi
+}
+
+clone() { # url tag commit directory
+  local url=$1 tag=$2 commit=$3 dir=$tools/src/$4
+  if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null || true)" != "$commit" ]; then
+    echo "cloning $4 $tag"
+    rm -rf "$dir"
+    git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" "$url" "$dir"
+  fi
+  if [ "$(git -C "$dir" rev-parse HEAD)" != "$commit" ]; then
+    echo "setup: $4 tag $tag is not at the pinned commit $commit" >&2
+    exit 1
+  fi
+}
+
+case "$(uname -sm)" in
+  "Linux x86_64") platform=linux-x86_64 sum=f6b18723466c74b16396a3d9a7018a7822592978a7246ddb6f4e2de1357706b3 ;;
+  "Linux aarch64") platform=linux-arm64 sum=10253e832d05a2a0abeae267260d2b046517b7e6249340f55672b6eb300f6ecf ;;
+  "Darwin arm64") platform=macos-arm64 sum=bb33421eb8104943f62039656aeb8396a2fbc129a3f83f658217c54ca10c04f2 ;;
+  *) echo "setup: there's no pinned hadolint for $(uname -sm)" >&2; exit 1 ;;
+esac
+program=hadolint-$platform
+fetch "https://github.com/hadolint/hadolint/releases/download/v2.17.0/$program" "$program" "$sum"
+install -m 755 "$tools/dl/$program" "$tools/bin/hadolint"
+
+clone https://github.com/hadolint/hadolint v2.17.0 705243a7125060530cad1a88f8b04c39934a8345 hadolint
+clone https://github.com/hadolint/language-docker v16.0.1 50d5d17e9b47bc171c865273a6bbdbdec8072eab language-docker
+
+# These are for the comparison of the shell parser and for checking the workflows and scripts here,
+# which one platform is enough for. hadolint 2.17.0 has ShellCheck 0.12.0 in it.
+if [ "$platform" = linux-x86_64 ]; then
+  archive=shellcheck-v0.12.0.linux.x86_64.tar.gz
+  fetch "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/$archive" "$archive" \
+    11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e
+  mkdir -p "$tools/dl/shellcheck"
+  tar -xzf "$tools/dl/$archive" -C "$tools/dl/shellcheck" --strip-components 1
+  install -m 755 "$tools/dl/shellcheck/shellcheck" "$tools/bin/shellcheck"
+  clone https://github.com/koalaman/shellcheck v0.12.0 5e068a5700cfc7e21db525029ec393626d36fbd4 shellcheck
+  archive=actionlint_1.7.12_linux_amd64.tar.gz
+  fetch "https://github.com/rhysd/actionlint/releases/download/v1.7.12/$archive" "$archive" \
+    8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+  tar -xzf "$tools/dl/$archive" -C "$tools/bin" actionlint
+  archive=zizmor-x86_64-unknown-linux-gnu.tar.gz
+  fetch "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/$archive" "$archive" \
+    3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
+  tar -xzf "$tools/dl/$archive" -C "$tools/bin"
+fi
+
+echo "tools ready in $tools"
+
+# The Haskell libraries whose behaviour shows in hadolint's output, in the versions that its program
+# was built with. Only needed to read.
+if [ "${1:-}" = "--library" ]; then
+  mkdir -p "$tools/src/hackage"
+  while read -r name sum; do
+    fetch "https://hackage.haskell.org/package/$name/$name.tar.gz" "$name.tar.gz" "$sum"
+    tar -xzf "$tools/dl/$name.tar.gz" -C "$tools/src/hackage"
+  done <<'LIBS'
+aeson-2.2.5.1 ea82d650c0bbd8877dbf13a03b9baae3be7ed4a65f4e8cfe5b4eacb4f5beae75
+ansi-terminal-types-1.1.3 9fc9ce2157f1889bd99a4d22c9f1c64589590be0f797c3efe71c8fa17a11a689
+Cabal-syntax-3.16.1.0 6bd561449b4d96aca4896e17a34cb504d1b0fd83b338380d131b16b50b36bda7
+colourista-0.1.0.2 96afae0b54b12205a9871ecb4c7ee173e8b9f05363d843c15d373d394d08063c
+containers-0.7 cf6902d4d27158f0b8643673a230a75c98169d388295f9b641686c83ce15e324
+email-validate-2.3.2.21 f8b9eb281810fbb077845f7c21181df4efd44b6a83432b469c816a56cc97518c
+fast-xml-0.2.0.2 6b614955c72495c2f7457e8c542bfe856ccabcd5d3bec5c5c7909f86197a94c4
+HsYAML-0.2.1.6 ba009b2af9827399d4a48720cd3a803da3b5d3f33a7145fa5b81b9db6d914d8d
+megaparsec-9.7.1 aadc0858cc422c9608a64d9ae95511805d3c9ca226f773af81550ff790a50e00
+network-uri-2.6.4.2 9c188973126e893250b881f20e8811dca06c223c23402b06f7a1f2e995797228
+optparse-applicative-0.19.0.0 cf16aeefd821730c7738447fa7c6b7ada7ca1c9cc25400d64ef283294d345871
+parser-combinators-1.3.1 9c506cc38f9df0fc23a942e739ed1f0799fc6c54515d770de044168ecff740bf
+prettyprinter-1.7.1 5e6ea6903114fa118fcc359633dfb7ecddecb92c06c853d02a77b72b251f0b45
+semver-0.4.0.1 7c47e326684efe407b2dc77924aa71c57c712465a9ed39c4097e6c1e1a1ff641
+spdx-1.1 e3eede4600c30dc3a6145c08467f6c050256b5e8aa5c48aa1a8a60b5c89ca193
+timerep-2.1.0.0 397efc090a0c076797e2c557e7f95c06159fc98d71d22d823fc52460de0233e2
+LIBS
+fi

@@ -1,0 +1,108 @@
+// Converted by scripts/port-tests from DL3062Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3062: go install go version not pinned" {
+    check_catches("DL3062", "RUN go install example.com/pkg")
+    check_on_build_catches("DL3062", "RUN go install example.com/pkg")
+}
+
+test "DL3062: go install go version pinned as latest" {
+    check_catches("DL3062", "RUN go install example.com/pkg@latest")
+    check_on_build_catches("DL3062", "RUN go install example.com/pkg@latest")
+}
+
+test "DL3062: go install go version pinned" {
+    check_catches_not("DL3062", "RUN go install example.com/pkg@v1.2.3")
+    check_on_build_catches_not("DL3062", "RUN go install example.com/pkg@v1.2.3")
+}
+
+test "DL3062: go install go install with local absolute path" {
+    check_catches_not("DL3062", "RUN go install /go/app/foobar")
+    check_on_build_catches_not("DL3062", "RUN go install /go/app/foobar")
+}
+
+test "DL3062: go install go install with local relative path" {
+    check_catches_not("DL3062", "RUN go install ./app/foobar")
+    check_on_build_catches_not("DL3062", "RUN go install ./app/foobar")
+}
+
+test "DL3062: go install go install local dir" {
+    check_catches_not("DL3062", "RUN go install .")
+    check_on_build_catches_not("DL3062", "RUN go install .")
+}
+
+test "DL3062: go get go version not pinned" {
+    check_catches("DL3062", "RUN go get example.com/pkg")
+    check_on_build_catches("DL3062", "RUN go get example.com/pkg")
+}
+
+test "DL3062: go get go version pinned as latest" {
+    check_catches("DL3062", "RUN go get example.com/pkg@latest")
+    check_on_build_catches("DL3062", "RUN go get example.com/pkg@latest")
+}
+
+test "DL3062: go get go version pinned" {
+    check_catches_not("DL3062", "RUN go get example.com/pkg@v1.2.3")
+    check_on_build_catches_not("DL3062", "RUN go get example.com/pkg@v1.2.3")
+}
+
+test "DL3062: go get go get tool version not pinned" {
+    check_catches("DL3062", "RUN go get -tool foobar")
+    check_on_build_catches("DL3062", "RUN go get -tool foobar")
+}
+
+test "DL3062: go get go get tool version pinned as latest" {
+    check_catches("DL3062", "RUN go get -tool foobar@latest")
+    check_on_build_catches("DL3062", "RUN go get -tool foobar@latest")
+}
+
+test "DL3062: go get go get tool version pinned" {
+    check_catches_not("DL3062", "RUN go get -tool foobar@v1.2.3")
+    check_on_build_catches_not("DL3062", "RUN go get -tool foobar@v1.2.3")
+}
+
+test "DL3062: go run go version not pinned" {
+    check_catches("DL3062", "RUN go run example.com/pkg")
+    check_on_build_catches("DL3062", "RUN go run example.com/pkg")
+}
+
+test "DL3062: go run go version pinned as latest" {
+    check_catches("DL3062", "RUN go run example.com/pkg@latest")
+    check_on_build_catches("DL3062", "RUN go run example.com/pkg@latest")
+}
+
+test "DL3062: go run go version pinned" {
+    check_catches_not("DL3062", "RUN go run example.com/pkg@v1.2.3")
+    check_on_build_catches_not("DL3062", "RUN go run example.com/pkg@v1.2.3")
+}
+
+test "DL3062: go run go version pinned with flags" {
+    check_catches_not("DL3062", "RUN go run example.com/pkg@v1.2.3 -f")
+    check_on_build_catches_not("DL3062", "RUN go run example.com/pkg@v1.2.3 -f")
+    check_catches_not("DL3062", "RUN go run example.com/pkg@v1.2.3 -foobar")
+    check_on_build_catches_not("DL3062", "RUN go run example.com/pkg@v1.2.3 -foobar")
+    check_catches_not("DL3062", "RUN go run example.com/pkg@v1.2.3 --foobar")
+    check_on_build_catches_not("DL3062", "RUN go run example.com/pkg@v1.2.3 --foobar")
+}
+
+test "DL3062: go run go version pinned with arguments" {
+    check_catches_not("DL3062", "RUN go run example.com/pkg@v1.2.3 foobar")
+    check_on_build_catches_not("DL3062", "RUN go run example.com/pkg@v1.2.3 foobar")
+    check_catches_not("DL3062", "RUN go run example.com/pkg@v1.2.3 --foo bar")
+    check_on_build_catches_not("DL3062", "RUN go run example.com/pkg@v1.2.3 --foo bar")
+}
+
+test "DL3062: go run go run with local absolute path" {
+    check_catches_not("DL3062", "RUN go run /go/app/foobar")
+    check_on_build_catches_not("DL3062", "RUN go run /go/app/foobar")
+}
+
+test "DL3062: go run go run with local relative path" {
+    check_catches_not("DL3062", "RUN go run ./app/foobar")
+    check_on_build_catches_not("DL3062", "RUN go run ./app/foobar")
+}
+
+test "DL3062: go run go run local dir" {
+    check_catches_not("DL3062", "RUN go run .")
+    check_on_build_catches_not("DL3062", "RUN go run .")
+}

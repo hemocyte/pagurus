@@ -1,0 +1,5 @@
+.tools/
+.blood/
+/build/
+__pycache__/
+/dist/

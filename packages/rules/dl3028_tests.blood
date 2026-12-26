@@ -1,0 +1,73 @@
+// Converted by scripts/port-tests from DL3028Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3028: version pinning i unpinned" {
+    check_catches("DL3028", "RUN gem i bundler")
+    check_on_build_catches("DL3028", "RUN gem i bundler")
+}
+
+test "DL3028: version pinning i pinned" {
+    check_catches_not("DL3028", "RUN gem i bundler:1")
+    check_on_build_catches_not("DL3028", "RUN gem i bundler:1")
+}
+
+test "DL3028: version pinning i multi" {
+    check_catches("DL3028", "RUN gem i bunlder:1 nokogiri")
+    check_on_build_catches("DL3028", "RUN gem i bunlder:1 nokogiri")
+    check_catches_not("DL3028", "RUN gem i bunlder:1 nokogirii:1")
+    check_on_build_catches_not("DL3028", "RUN gem i bunlder:1 nokogiri:1")
+}
+
+test "DL3028: version pinning install unpinned" {
+    check_catches("DL3028", "RUN gem install bundler")
+    check_on_build_catches("DL3028", "RUN gem install bundler")
+}
+
+test "DL3028: version pinning install unpinned after --no-document" {
+    check_catches("DL3028", "RUN gem install --no-document bundler")
+    check_on_build_catches("DL3028", "RUN gem install --no-document bundler")
+}
+
+test "DL3028: version pinning install unpinned after -N" {
+    check_catches("DL3028", "RUN gem install -N bundler")
+}
+
+test "DL3028: version pinning install pinned" {
+    check_catches_not("DL3028", "RUN gem install bundler:1")
+    check_on_build_catches_not("DL3028", "RUN gem install bundler:1")
+}
+
+test "DL3028: version pinning install does not warn on -v" {
+    check_catches_not("DL3028", "RUN gem install bundler -v '2.0.1'")
+    check_on_build_catches_not("DL3028", "RUN gem install bundler -v '2.0.1'")
+}
+
+test "DL3028: version pinning install does not warn on --version without =" {
+    check_catches_not("DL3028", "RUN gem install bundler --version '2.0.1'")
+    check_on_build_catches_not("DL3028", "RUN gem install bundler --version '2.0.1'")
+}
+
+test "DL3028: version pinning install does not warn on --version with =" {
+    check_catches_not("DL3028", "RUN gem install bundler --version='2.0.1'")
+    check_on_build_catches_not("DL3028", "RUN gem install bundler --version='2.0.1'")
+}
+
+test "DL3028: version pinning install does not warn when using extra flags with equal sign and double dashes" {
+    check_catches_not("DL3028", "RUN gem install bundler:2.0.1 -- --use-system-libraries=true")
+    check_on_build_catches_not("DL3028", "RUN gem install bundler:2.0.1 -- --use-system-libraries=true")
+}
+
+test "DL3028: version pinning install does not warn when using extra flags with double dashes" {
+    check_catches_not("DL3028", "RUN gem install bundler:2.0.1 -- --use-system-libraries true")
+    check_on_build_catches_not("DL3028", "RUN gem install bundler:2.0.1 -- --use-system-libraries true")
+}
+
+test "DL3028: version pinning install does not warn when using extra flags" {
+    check_catches_not("DL3028", "RUN gem install bundler:2.0.1 --use-system-libraries true")
+    check_on_build_catches_not("DL3028", "RUN gem install bundler:2.0.1 --use-system-libraries true")
+}
+
+test "DL3028: version pinning install does not warn when using extra flags with equal sign" {
+    check_catches_not("DL3028", "RUN gem install bundler:2.0.1 --use-system-libraries=true")
+    check_on_build_catches_not("DL3028", "RUN gem install bundler:2.0.1 --use-system-libraries=true")
+}

@@ -1,0 +1,112 @@
+// Converted by scripts/port-tests from DL3042Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3042: pip2 --no-cache-dir not used" {
+    check_catches("DL3042", "RUN pip2 install MySQL_python")
+    check_on_build_catches("DL3042", "RUN pip2 install MySQL_python")
+}
+
+test "DL3042: pip3 --no-cache-dir not used" {
+    check_catches("DL3042", "RUN pip3 install MySQL_python")
+    check_on_build_catches("DL3042", "RUN pip3 install MySQL_python")
+}
+
+test "DL3042: pip --no-cache-dir not used" {
+    check_catches("DL3042", "RUN pip install MySQL_python")
+    check_on_build_catches("DL3042", "RUN pip install MySQL_python")
+}
+
+test "DL3042: pip2 --no-cache-dir used" {
+    check_catches_not("DL3042", "RUN pip2 install MySQL_python --no-cache-dir")
+    check_on_build_catches_not("DL3042", "RUN pip2 install MySQL_python --no-cache-dir")
+}
+
+test "DL3042: pip3 --no-cache-dir used" {
+    check_catches_not("DL3042", "RUN pip3 install --no-cache-dir MySQL_python")
+    check_on_build_catches_not("DL3042", "RUN pip3 install --no-cache-dir MySQL_python")
+}
+
+test "DL3042: pip --no-cache-dir used" {
+    check_catches_not("DL3042", "RUN pip install MySQL_python --no-cache-dir")
+    check_on_build_catches_not("DL3042", "RUN pip install MySQL_python --no-cache-dir")
+}
+
+test "DL3042: don't match on pipx" {
+    check_catches_not("DL3042", "RUN pipx install software")
+    check_on_build_catches_not("DL3042", "Run pipx install software")
+}
+
+test "DL3042: don't match on pipenv" {
+    check_catches_not("DL3042", "RUN pipenv install library")
+    check_on_build_catches_not("DL3042", "RUN pipenv install library")
+}
+
+test "DL3042: respect ENV PIP_NO_CACHE_DIR with truthy values" {
+    check_catches_not("DL3042", "ENV PIP_NO_CACHE_DIR=1\nRUN pip install MySQL_python")
+    check_catches_not("DL3042", "ENV PIP_NO_CACHE_DIR=on\nRUN pip install MySQL_python")
+    check_catches_not("DL3042", "ENV PIP_NO_CACHE_DIR=yes\nRUN pip install MySQL_python")
+    check_catches_not("DL3042", "ENV PIP_NO_CACHE_DIR=true\nRUN pip install MySQL_python")
+}
+
+test "DL3042: respect RUN PIP_NO_CACHE_DIR=... with truthy values" {
+    check_catches_not("DL3042", "RUN PIP_NO_CACHE_DIR=1 pip install MySQL_python")
+    check_catches_not("DL3042", "RUN PIP_NO_CACHE_DIR=on pip install MySQL_python")
+    check_catches_not("DL3042", "RUN PIP_NO_CACHE_DIR=yes pip install MySQL_python")
+    check_catches_not("DL3042", "RUN PIP_NO_CACHE_DIR=true pip install MySQL_python")
+}
+
+test "DL3042: respect RUN export PIP_NO_CACHE_DIR=... with truthy values" {
+    check_catches_not("DL3042", "RUN export PIP_NO_CACHE_DIR=1 && pip install MySQL_python")
+    check_catches_not("DL3042", "RUN export PIP_NO_CACHE_DIR=on && pip install MySQL_python")
+    check_catches_not("DL3042", "RUN export PIP_NO_CACHE_DIR=yes && pip install MySQL_python")
+    check_catches_not("DL3042", "RUN export PIP_NO_CACHE_DIR=true && pip install MySQL_python")
+}
+
+test "DL3042: respect ENV PIP_NO_CACHE_DIR with falsy values" {
+    check_catches("DL3042", "ENV PIP_NO_CACHE_DIR=0\nRUN pip install MySQL_python")
+    check_catches("DL3042", "ENV PIP_NO_CACHE_DIR=off\nRUN pip install MySQL_python")
+    check_catches("DL3042", "ENV PIP_NO_CACHE_DIR=no\nRUN pip install MySQL_python")
+    check_catches("DL3042", "ENV PIP_NO_CACHE_DIR=false\nRUN pip install MySQL_python")
+}
+
+test "DL3042: respect RUN PIP_NO_CACHE_DIR=... with falsy values" {
+    check_catches("DL3042", "RUN PIP_NO_CACHE_DIR=0 pip install MySQL_python")
+    check_catches("DL3042", "RUN PIP_NO_CACHE_DIR=off pip install MySQL_python")
+    check_catches("DL3042", "RUN PIP_NO_CACHE_DIR=no pip install MySQL_python")
+    check_catches("DL3042", "RUN PIP_NO_CACHE_DIR=false pip install MySQL_python")
+}
+
+test "DL3042: respect RUN export PIP_NO_CACHE_DIR=... with falsy values" {
+    check_catches("DL3042", "RUN export PIP_NO_CACHE_DIR=0 && pip install MySQL_python")
+    check_catches("DL3042", "RUN export PIP_NO_CACHE_DIR=off && pip install MySQL_python")
+    check_catches("DL3042", "RUN export PIP_NO_CACHE_DIR=no && pip install MySQL_python")
+    check_catches("DL3042", "RUN export PIP_NO_CACHE_DIR=false && pip install MySQL_python")
+}
+
+test "DL3042: don't trigger if PIP_NO_CACHE_DIR is inherited" {
+    check_catches_not("DL3042", lines([
+        "FROM debian:buster as base",
+        "ENV PIP_NO_CACHE_DIR=1",
+        "FROM base",
+        "RUN pip install six",
+    ]))
+}
+
+test "DL3042: trigger if PIP_NO_CACHE_DIR is not inherited" {
+    check_catches("DL3042", lines([
+        "FROM debian:buster as base",
+        "ENV PIP_NO_CACHE_DIR=1",
+        "FROM debian:buster",
+        "RUN pip install six",
+    ]))
+}
+
+test "DL3042: ok with cache mount in cache dir" {
+    check_catches_not("DL3042", "RUN --mount=type=cache,target=/root/.cache/pip pip install foobar")
+    check_on_build_catches_not("DL3042", "RUN --mount=type=cache,target=/root/.cache/pip pip install foobar")
+}
+
+test "DL3042: ok with tmpfs mount in cache dir" {
+    check_catches_not("DL3042", "RUN --mount=type=tmpfs,target=/root/.cache/pip pip install foobar")
+    check_on_build_catches_not("DL3042", "RUN --mount=type=tmpfs,target=/root/.cache/pip pip install foobar")
+}

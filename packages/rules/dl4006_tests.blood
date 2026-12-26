@@ -1,0 +1,214 @@
+// Converted by scripts/port-tests from DL4006Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL4006: warn on missing pipefail" {
+    check_catches("DL4006", lines(["FROM scratch", "RUN wget -O - https://some.site | wc -l > /number"]))
+}
+
+test "DL4006: don't warn on commands with no pipes" {
+    check_catches_not("DL4006", lines([
+        "FROM scratch as build",
+        "RUN wget -O - https://some.site && wc -l file > /number",
+    ]))
+}
+
+test "DL4006: don't warn on commands with pipes and the pipefail option" {
+    check_catches_not("DL4006", lines([
+        "FROM scratch as build",
+        "SHELL [\"/bin/bash\", \"-eo\", \"pipefail\", \"-c\"]",
+        "RUN wget -O - https://some.site | wc -l file > /number",
+    ]))
+}
+
+test "DL4006: don't warn on commands with pipes and the pipefail option 2" {
+    check_catches_not("DL4006", lines([
+        "FROM scratch as build",
+        "SHELL [\"/bin/bash\", \"-e\", \"-o\", \"pipefail\", \"-c\"]",
+        "RUN wget -O - https://some.site | wc -l file > /number",
+    ]))
+}
+
+test "DL4006: don't warn on commands with pipes and the pipefail option 3" {
+    check_catches_not("DL4006", lines([
+        "FROM scratch as build",
+        "SHELL [\"/bin/bash\", \"-o\", \"errexit\", \"-o\", \"pipefail\", \"-c\"]",
+        "RUN wget -O - https://some.site | wc -l file > /number",
+    ]))
+}
+
+test "DL4006: don't warn on commands with pipes and the pipefail zsh" {
+    check_catches_not("DL4006", lines([
+        "FROM scratch as build",
+        "SHELL [\"/bin/zsh\", \"-o\", \"pipefail\", \"-c\"]",
+        "RUN wget -O - https://some.site | wc -l file > /number",
+    ]))
+}
+
+test "DL4006: don't warn when bash is invoked via a non-standard absolute path" {
+    check_catches_not("DL4006", lines([
+        "FROM scratch as build",
+        "SHELL [\"/usr/bin/bash\", \"-o\", \"pipefail\", \"-c\"]",
+        "RUN wget -O - https://some.site | wc -l file > /number",
+    ]))
+}
+
+test "DL4006: don't warn when zsh is invoked via a non-standard absolute path" {
+    check_catches_not("DL4006", lines([
+        "FROM scratch as build",
+        "SHELL [\"/usr/local/bin/zsh\", \"-o\", \"pipefail\", \"-c\"]",
+        "RUN wget -O - https://some.site | wc -l file > /number",
+    ]))
+}
+
+test "DL4006: don't warn on powershell" {
+    check_catches_not("DL4006", lines([
+        "FROM scratch as build",
+        "SHELL [\"pwsh\", \"-c\"]",
+        "RUN Get-Variable PSVersionTable | Select-Object -ExpandProperty Value",
+    ]))
+}
+
+test "DL4006: warns when using plain sh" {
+    check_catches("DL4006", lines([
+        "FROM scratch as build",
+        "SHELL [\"/bin/sh\", \"-o\", \"pipefail\", \"-c\"]",
+        "RUN wget -O - https://some.site | wc -l file > /number",
+    ]))
+}
+
+test "DL4006: warn on missing pipefail in the next image" {
+    check_catches("DL4006", lines([
+        "FROM scratch as build",
+        "SHELL [\"/bin/bash\", \"-o\", \"pipefail\", \"-c\"]",
+        "RUN wget -O - https://some.site | wc -l file > /number",
+        "FROM scratch as build2",
+        "RUN wget -O - https://some.site | wc -l file > /number",
+    ]))
+}
+
+test "DL4006: don't warn when the parent stage sets pipefail" {
+    check_catches_not("DL4006", lines([
+        "FROM scratch AS base",
+        "SHELL [\"/bin/bash\", \"-o\", \"pipefail\", \"-c\"]",
+        "FROM base AS intermediate",
+        "FROM intermediate",
+        "RUN wget -O - https://some.site | wc -l file > /number",
+    ]))
+}
+
+test "DL4006: warn when the child stage resets the parent SHELL" {
+    check_catches("DL4006", lines([
+        "FROM scratch AS base",
+        "SHELL [\"/bin/bash\", \"-o\", \"pipefail\", \"-c\"]",
+        "FROM base",
+        "SHELL [\"/bin/sh\", \"-c\"]",
+        "RUN wget -O - https://some.site | wc -l file > /number",
+    ]))
+}
+
+test "DL4006: warn when the stage name matches an image from a registry" {
+    check_catches("DL4006", lines([
+        "FROM scratch AS base",
+        "SHELL [\"/bin/bash\", \"-o\", \"pipefail\", \"-c\"]",
+        "FROM registry.example.com/base",
+        "RUN wget -O - https://some.site | wc -l file > /number",
+    ]))
+}
+
+test "DL4006: warn on missing pipefail if next SHELL is not using it" {
+    check_catches("DL4006", lines([
+        "FROM scratch as build",
+        "SHELL [\"/bin/bash\", \"-o\", \"pipefail\", \"-c\"]",
+        "RUN wget -O - https://some.site | wc -l file > /number",
+        "SHELL [\"/bin/sh\", \"-c\"]",
+        "RUN wget -O - https://some.site | wc -l file > /number",
+    ]))
+}
+
+test "DL4006: ignore non posix shells: pwsh" {
+    check_catches_not("DL4006", lines([
+        "FROM mcr.microsoft.com/powershell:ubuntu-16.04",
+        "SHELL [ \"pwsh\", \"-c\" ]",
+        "RUN Get-Variable PSVersionTable | Select-Object -ExpandProperty Value",
+    ]))
+}
+
+test "DL4006: ignore non posix shells: powershell" {
+    check_catches_not("DL4006", lines([
+        "FROM mcr.microsoft.com/powershell:ubuntu-16.04",
+        "SHELL [ \"powershell.exe\" ]",
+        "RUN Get-Variable PSVersionTable | Select-Object -ExpandProperty Value",
+    ]))
+}
+
+test "DL4006: ignore non posix shells: cmd.exe" {
+    check_catches_not("DL4006", lines([
+        "FROM mcr.microsoft.com/powershell:ubuntu-16.04",
+        "SHELL [ \"cmd.exe\", \"/c\" ]",
+        "RUN Get-Variable PSVersionTable | Select-Object -ExpandProperty Value",
+    ]))
+}
+
+test "DL4006: don't warn on a bash heredoc that sets pipefail in its body" {
+    check_catches_not("DL4006", lines([
+        "FROM scratch",
+        "RUN <<EOF bash",
+        "    set -euxo pipefail",
+        "    echo 123 | cat",
+        "EOF",
+    ]))
+}
+
+test "DL4006: don't warn on a bash heredoc with a separate -o pipefail" {
+    check_catches_not("DL4006", lines([
+        "FROM scratch",
+        "RUN <<EOF bash",
+        "    set -o pipefail",
+        "    echo 123 | cat",
+        "EOF",
+    ]))
+}
+
+test "DL4006: don't warn on a bash heredoc given as an absolute path" {
+    check_catches_not("DL4006", lines([
+        "FROM scratch",
+        "RUN <<EOF /bin/bash",
+        "    set -euxo pipefail",
+        "    echo 123 | cat",
+        "EOF",
+    ]))
+}
+
+test "DL4006: warn on a bash heredoc that does not set pipefail" {
+    check_catches("DL4006", lines(["FROM scratch", "RUN <<EOF bash", "    echo 123 | cat", "EOF"]))
+}
+
+test "DL4006: warn on a bash heredoc that sets pipefail after the pipe" {
+    check_catches("DL4006", lines([
+        "FROM scratch",
+        "RUN <<EOF bash",
+        "    echo 123 | cat",
+        "    set -euxo pipefail",
+        "EOF",
+    ]))
+}
+
+test "DL4006: warn on an sh heredoc that sets pipefail" {
+    check_catches("DL4006", lines([
+        "FROM scratch",
+        "RUN <<EOF sh",
+        "    set -euxo pipefail",
+        "    echo 123 | cat",
+        "EOF",
+    ]))
+}
+
+test "DL4006: warn on a heredoc without an interpreter that sets pipefail" {
+    check_catches("DL4006", lines([
+        "FROM scratch",
+        "RUN <<EOF",
+        "    set -euxo pipefail",
+        "    echo 123 | cat",
+        "EOF",
+    ]))
+}

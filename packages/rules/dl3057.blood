@@ -1,0 +1,48 @@
+/// DL3057: stages without a `HEALTHCHECK`. Off unless its severity is overridden.
+namespace rules
+
+@derive(Eq)
+priv struct HealthStage {
+    line: u64
+    image: str
+    name: str
+}
+
+pub fn dl3057(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem { code: "DL3057", severity: .Ignore, message: "`HEALTHCHECK` instruction missing." }
+    let current: Option<HealthStage> = .None
+    let checked: Vec<str> = []
+    let missing: Vec<HealthStage> = []
+    for s in d.steps {
+        match s.instruction {
+            .From(base) => {
+                let image = base.image.name.clone()
+                let stage = HealthStage { line: s.line, image: image.clone(), name: (base.alias ?? base.image.name).clone() }
+                if checked.contains(image) { checked.push(stage.name.clone()) } else { missing.push(stage.clone()) }
+                current = .Some(stage)
+            }
+            .Healthcheck(_) => {
+                if current is .Some(stage) {
+                    checked.push(stage.name.clone())
+                    missing = [m.clone() for m in missing if m != stage]
+                    // The stages it's built on don't need one either.
+                    let images: Vec<str> = [stage.image.clone()]
+                    let next: u64 = 0
+                    while next < images.len() {
+                        let image = images[next].clone()
+                        next += 1
+                        for m in missing {
+                            if m.name == image {
+                                images.push(m.image.clone())
+                                checked.push(m.name.clone())
+                            }
+                        }
+                        missing = [m.clone() for m in missing if m.name != image]
+                    }
+                }
+            }
+            _ => ()
+        }
+    }
+    problem.once_per_line([m.line for m in missing])
+}

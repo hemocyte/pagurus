@@ -1,0 +1,15 @@
+/// DL3024: two stages with one name.
+namespace rules
+
+pub fn dl3024(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem { code: "DL3024", severity: .Error, message: "FROM aliases (stage names) must be unique" }
+    let aliases: Vec<str> = []
+    let out: Vec<Finding> = []
+    for s in d.steps {
+        if s.instruction is .From(base) && base.alias is .Some(alias) {
+            if aliases.contains(alias) { out.push(problem.at(s.line)) }
+            aliases.push(alias.clone())
+        }
+    }
+    out
+}

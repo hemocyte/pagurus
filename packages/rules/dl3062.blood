@@ -1,0 +1,37 @@
+/// DL3062: Go packages without versions.
+namespace rules
+
+pub fn dl3062(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3062",
+        severity: .Warning,
+        message: "Pin versions in go. Instead of `go install <package>` use `go install <package>@<version>`",
+    }
+    d.both_with(["go"]) { steps => problem.where_run(steps) { script => go_packages(script).any { p => !is_pinned_in_go(p) } } }
+}
+
+/// What `go run` runs, or else what `go install` and `go get` install.
+priv fn go_packages(script: Script) -> Vec<str> {
+    let out: Vec<str> = []
+    for c in script.commands {
+        if !c.runs(["go"], ["run"]) { continue }
+        // Everything after the package is for the program.
+        let args = c.plain_args()
+        for i in 0..std.num.min(args.len(), 2) {
+            if args[i] != "run" { out.push(args[i].clone()) }
+        }
+    }
+    if !out.is_empty() { return out }
+    for c in script.commands {
+        if !c.runs(["go"], ["install", "get"]) { continue }
+        for a in c.plain_args() {
+            if a != "install" && a != "get" && a != "tool" { out.push(a.clone()) }
+        }
+    }
+    out
+}
+
+priv fn is_pinned_in_go(package: str) -> bool {
+    if package.starts_with("/") || package.starts_with(".") { return true }
+    package.contains("@") && !package.ends_with("@latest") && !package.ends_with("@none")
+}

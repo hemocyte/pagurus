@@ -1,0 +1,11 @@
+/// DL3004: `sudo`.
+namespace rules
+
+pub fn dl3004(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3004",
+        severity: .Error,
+        message: "Do not use sudo as it leads to unpredictable behavior. Use a tool like gosu to enforce root",
+    }
+    d.both_with(["sudo"]) { steps => problem.where_run(steps) { script => script.uses("sudo") } }
+}

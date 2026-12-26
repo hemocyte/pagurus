@@ -1,0 +1,7 @@
+// Converted by scripts/port-tests from DL3027Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3027: apt" {
+    check_catches("DL3027", lines(["FROM ubuntu", "RUN apt install python"]))
+    check_on_build_catches("DL3027", lines(["FROM ubuntu", "RUN apt install python"]))
+}

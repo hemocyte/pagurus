@@ -1,0 +1,10 @@
+// Converted by scripts/port-tests from SonarQubeSpec.hs of hadolint. Don't edit.
+namespace report
+
+test "SonarQube: print empty results" {
+    check_json(.SonarQube, [], "{\"issues\": []}")
+}
+
+test "SonarQube: print all severity levels with correct mapping" {
+    check_json(.SonarQube, [rules.Finding { code: "DL3000", severity: .Error, message: "error msg", line: 1 }, rules.Finding { code: "DL3001", severity: .Warning, message: "warning msg", line: 2 }, rules.Finding { code: "DL3009", severity: .Info, message: "info msg", line: 3 }, rules.Finding { code: "DL3015", severity: .Style, message: "style msg", line: 4 }], "{\"issues\": [{\"engineId\": \"Hadolint\", \"ruleId\": \"DL3000\", \"severity\": \"CRITICAL\", \"type\": \"BUG\", \"primaryLocation\": {\"message\": \"error msg\", \"filePath\": \"<string>\", \"textRange\": {\"startLine\": 1, \"endLine\": 1, \"startColumn\": 0, \"endColumn\": 1}}}, {\"engineId\": \"Hadolint\", \"ruleId\": \"DL3001\", \"severity\": \"MAJOR\", \"type\": \"CODE_SMELL\", \"primaryLocation\": {\"message\": \"warning msg\", \"filePath\": \"<string>\", \"textRange\": {\"startLine\": 2, \"endLine\": 2, \"startColumn\": 0, \"endColumn\": 1}}}, {\"engineId\": \"Hadolint\", \"ruleId\": \"DL3009\", \"severity\": \"MINOR\", \"type\": \"CODE_SMELL\", \"primaryLocation\": {\"message\": \"info msg\", \"filePath\": \"<string>\", \"textRange\": {\"startLine\": 3, \"endLine\": 3, \"startColumn\": 0, \"endColumn\": 1}}}, {\"engineId\": \"Hadolint\", \"ruleId\": \"DL3015\", \"severity\": \"INFO\", \"type\": \"CODE_SMELL\", \"primaryLocation\": {\"message\": \"style msg\", \"filePath\": \"<string>\", \"textRange\": {\"startLine\": 4, \"endLine\": 4, \"startColumn\": 0, \"endColumn\": 1}}}]}")
+}

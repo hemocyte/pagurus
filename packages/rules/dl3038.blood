@@ -1,0 +1,15 @@
+/// DL3038: `dnf install` without `-y`.
+namespace rules
+
+pub fn dl3038(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3038",
+        severity: .Warning,
+        message: "Use the -y switch to avoid manual input `dnf install -y <package>`",
+    }
+    d.both_with(["dnf", "microdnf"]) { steps =>
+        problem.where_command(steps) { c =>
+            c.runs(["dnf", "microdnf"], ["install", "groupinstall", "localinstall"]) && !c.has_flag(["y", "assumeyes"])
+        }
+    }
+}

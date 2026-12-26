@@ -1,0 +1,129 @@
+/// Comments that tell hadolint what to do, such as `# hadolint ignore=DL3000`.
+namespace rules
+
+/// What an ignore pragma applies to.
+@derive(Copy, Eq, Show)
+pub enum Scope {
+    /// The line after it.
+    Line
+    /// The stage after it.
+    Stage
+    Global
+}
+
+/// Reads a comment from the left.
+@derive(Copy)
+priv struct Reader {
+    text: view str
+    at: u64 = 0
+}
+
+priv fn Reader.blanks(mut r: Reader) -> bool {
+    let start = r.at
+    while r.at < r.text.len() && (r.text.byte(r.at) == ' ' || r.text.byte(r.at) == '\t') { r.at += 1 }
+    r.at > start
+}
+
+priv fn Reader.word(mut r: Reader, word: str) -> bool {
+    let rest: view str = r.text[r.at..]
+    if !rest.starts_with(word) { return false }
+    r.at += word.len()
+    true
+}
+
+/// The characters that pass `keep`.
+priv fn Reader.many(mut r: Reader, keep: u32 -> bool from { keep }) -> str {
+    let start = r.at
+    for c: u32 in r.text[start..].chars() {
+        if !keep(c) { break }
+        r.at += std.text.from_scalar(c).len()
+    }
+    r.text[start..r.at].clone()
+}
+
+/// Skips blanks and a comment in the comment.
+priv fn Reader.note(mut r: Reader) {
+    r.blanks()
+    if r.word("#") { let _ = r.many({ c => c != '\n' }) }
+}
+
+/// Reads `hadolint`, `kind` and an equals sign.
+priv fn Reader.start(mut r: Reader, kind: [str]) -> bool {
+    r.blanks()
+    if !r.word("hadolint") || !r.blanks() { return false }
+    for i in 0..kind.len() {
+        if i > 0 && !r.blanks() { return false }
+        if !r.word(kind[i]) { return false }
+    }
+    r.blanks()
+    if !r.word("=") { return false }
+    r.blanks()
+    true
+}
+
+/// The rules a comment says to ignore, if it's a pragma of this scope.
+pub fn ignored_rules(comment: str, scope: Scope) -> Option<Vec<str>> {
+    let r = Reader { text: comment }
+    let found = match scope {
+        .Line => r.start(["ignore"])
+        .Stage => r.start(["stage", "ignore"])
+        .Global => r.start(["global", "ignore"])
+    }
+    if !found { return .None }
+    let rules: Vec<str> = []
+    while true {
+        let rule = r.many { c => (c >= '0' && c <= '9') || c == 'D' || c == 'L' || c == 'S' || c == 'C' }
+        if rule.is_empty() { return .None }
+        rules.push(rule)
+        r.note()
+        r.blanks()
+        if !r.word(",") { break }
+        r.blanks()
+    }
+    if r.at == r.text.len() { .Some(rules) } else { .None }
+}
+
+/// The shell that a comment says to check scripts as.
+pub fn shell_pragma(comment: str) -> Option<str> {
+    let r = Reader { text: comment }
+    if !r.start(["shell"]) { return .None }
+    let shell = r.many { c => c != '\n' && c != '\t' && c != ' ' }
+    if shell.is_empty() { return .None }
+    r.note()
+    if r.at == r.text.len() { .Some(shell) } else { .None }
+}
+
+/// The findings that no pragma says to ignore.
+pub fn without_ignored(steps: Vec<Step>, move findings: Vec<Finding>) -> Vec<Finding> {
+    let has_pragmas = steps.any { s =>
+        s.instruction is .Comment(text)
+            && (ignored_rules(text, .Line) is .Some(_)
+                || ignored_rules(text, .Stage) is .Some(_)
+                || ignored_rules(text, .Global) is .Some(_))
+    }
+    if !has_pragmas { return findings }
+    // Rules by the line they're ignored at.
+    let lines: Map<u64, Vec<str>> = Map.new()
+    // Rules by the line their stage starts at.
+    let stages: Map<u64, Vec<str>> = Map.new()
+    let global: Vec<str> = []
+    for s in steps {
+        if s.instruction is .Comment(text) {
+            if ignored_rules(text, .Line) is .Some(rules) { lines.insert(s.line + 1, rules.clone()) }
+            if ignored_rules(text, .Stage) is .Some(rules) { stages.insert(s.line + 1, rules.clone()) }
+            if ignored_rules(text, .Global) is .Some(rules) { global.append_cloned(rules) }
+        } else if s.instruction is .From(_) && stages.get_view(s.line) is .None {
+            stages.insert(s.line, [])
+        }
+    }
+    findings.retain { f =>
+        let start: Option<u64> = .None
+        for line in stages.keys_view() {
+            if line < f.line && line >= (start ?? 0) { start = .Some(line) }
+        }
+        !(global.contains(f.code)
+            || (lines.get_view(f.line) is .Some(rules) && rules.contains(f.code))
+            || (stages.get_view(start ?? 0) is .Some(rules) && rules.contains(f.code)))
+    }
+    findings
+}

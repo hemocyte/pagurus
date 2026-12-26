@@ -1,0 +1,55 @@
+/// DL3049: stages without a label of the schema.
+namespace rules
+
+@derive(Eq)
+priv struct LabelStage {
+    line: u64
+    base: dockerfile.BaseImage
+}
+
+pub fn dl3049(d: Dockerfile, settings: Settings) -> Vec<Finding> {
+    let out: Vec<Finding> = []
+    for label in settings.label_schema {
+        let problem = Problem { code: "DL3049", severity: .Info, message: "Label `${label.name}` is missing." }
+        out.append_move(problem.once_per_line(stages_without(d.steps, label.name)))
+    }
+    out
+}
+
+/// The lines of the stages without a label. A stage has the labels of the stage it's
+/// built on, and doesn't need them when something is copied from it or a later stage
+/// built on it has them.
+priv fn stages_without(steps: Vec<Step>, label: str) -> Vec<u64> {
+    let current: Option<LabelStage> = .None
+    let labelled: Vec<str> = []
+    let missing: Vec<LabelStage> = []
+    for s in steps {
+        match s.instruction {
+            .From(base) => {
+                let stage = LabelStage { line: s.line, base: base.clone() }
+                if labelled.contains(base.image.name) {
+                    if base.alias is .Some(alias) { labelled.push(alias.clone()) }
+                } else {
+                    missing.push(stage.clone())
+                }
+                current = .Some(stage)
+            }
+            .Copy(copy) => {
+                if copy.from is .Some(source) { missing = without_stage(missing, source) }
+            }
+            .Label(pairs) => {
+                if current is .Some(stage) && pairs.any({ p => p.key == label }) {
+                    missing = without_stage(missing, stage.base.alias ?? stage.base.image.name)
+                    missing = [m.clone() for m in missing if m != stage]
+                    if stage.base.alias is .Some(alias) { labelled.push(alias.clone()) }
+                }
+            }
+            _ => ()
+        }
+    }
+    [m.line for m in missing]
+}
+
+priv fn without_stage(stages: Vec<LabelStage>, name: str) -> Vec<LabelStage> {
+    [s.clone() for s in stages if !(s.base.alias is .Some(alias) && alias == name)]
+}

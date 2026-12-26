@@ -1,0 +1,48 @@
+// Converted by scripts/port-tests from ParseCmdSpec.hs of language-docker. Don't edit.
+namespace dockerfile
+
+test "Cmd: one line cmd" {
+    check_ast("CMD true", [.Cmd(.Text("true"))])
+}
+
+test "Cmd: cmd over several lines" {
+    check_ast("CMD true \\\n && true", [.Cmd(.Text("true  && true"))])
+}
+
+test "Cmd: quoted command params" {
+    check_ast("CMD [\"echo\",  \"1\"]", [.Cmd(.List("echo 1"))])
+}
+
+test "Cmd: Parses commas correctly" {
+    check_ast("CMD [ \"echo\" ,\"-e\" , \"1\"]", [.Cmd(.List("echo -e 1"))])
+}
+
+test "Cmd: parse exec style CMD with long broken lines" {
+    check_ast(lines([
+        "CMD [ \"/bin/sh\", \"-c\", \\",
+        "      \"echo foo && \\",
+        "       echo bar\" \\",
+        "    ]",
+    ]), [.Cmd(.List("/bin/sh -c echo foo &&  echo bar"))])
+}
+
+test "Cmd: parse exec style CMD with long broken lines (2)" {
+    check_ast(lines([
+        "# escape = `",
+        "CMD [ \"/bin/sh\", \"-c\", `",
+        "      \"echo foo && `",
+        "       echo bar\" `",
+        "    ]",
+    ]), [.Escape('`'), .Cmd(.List("/bin/sh -c echo foo &&  echo bar"))])
+}
+
+test "Cmd: parse exec style CMD with escaped characters" {
+    check_ast("CMD [ \"sbt\", \"set reStart / mainClass := Some(\\\"Main\\\");~reStart\" ]\n", [.Cmd(.List("sbt set reStart / mainClass := Some(\"Main\");~reStart"))])
+}
+
+test "Cmd: parse exec style CMD with windows style escaped characters" {
+    check_ast(lines([
+        "# escape = `",
+        "CMD [ \"sbt\", \"set reStart / mainClass := Some(`\"Main`\");~reStart\" ]",
+    ]), [.Escape('`'), .Cmd(.List("sbt set reStart / mainClass := Some(\"Main\");~reStart"))])
+}

@@ -1,0 +1,22 @@
+// Converted by scripts/port-tests from SarifSpec.hs of hadolint. Don't edit.
+namespace report
+
+test "Sarif: print empty results" {
+    check_json(.Sarif, [], "{\"version\": \"2.1.0\", \"$$schema\": \"http://json.schemastore.org/sarif-2.1.0\", \"runs\": [{\"tool\": {\"driver\": {\"name\": \"Hadolint\", \"fullName\": \"Haskell Dockerfile Linter\", \"downloadUri\": \"https://github.com/hadolint/hadolint\", \"version\": \"2.17.0\", \"shortDescription\": {\"text\": \"Dockerfile linter, validate inline bash, written in Haskell\"}}}, \"results\": [], \"defaultSourceLanguage\": \"dockerfile\"}]}")
+}
+
+test "Sarif: print one failed rule" {
+    check_json(.Sarif, [rules.Finding { code: "DL2001", severity: .Warning, message: "test", line: 1 }], "{\"version\": \"2.1.0\", \"$$schema\": \"http://json.schemastore.org/sarif-2.1.0\", \"runs\": [{\"tool\": {\"driver\": {\"name\": \"Hadolint\", \"fullName\": \"Haskell Dockerfile Linter\", \"downloadUri\": \"https://github.com/hadolint/hadolint\", \"version\": \"2.17.0\", \"shortDescription\": {\"text\": \"Dockerfile linter, validate inline bash, written in Haskell\"}}}, \"results\": [{\"level\": \"warning\", \"locations\": [{\"physicalLocation\": {\"artifactLocation\": {\"uri\": \"<string>\"}, \"region\": {\"startLine\": 1, \"endLine\": 1, \"startColumn\": 1, \"endColumn\": 1, \"sourceLanguage\": \"dockerfile\"}}}], \"message\": {\"text\": \"test\"}, \"ruleId\": \"DL2001\"}], \"defaultSourceLanguage\": \"dockerfile\"}]}")
+}
+
+test "Sarif: print multiple failed rules" {
+    check_json(.Sarif, [rules.Finding { code: "DL2001", severity: .Warning, message: "test", line: 1 }, rules.Finding { code: "DL2003", severity: .Info, message: "test 2", line: 3 }], "{\"version\": \"2.1.0\", \"$$schema\": \"http://json.schemastore.org/sarif-2.1.0\", \"runs\": [{\"tool\": {\"driver\": {\"name\": \"Hadolint\", \"fullName\": \"Haskell Dockerfile Linter\", \"downloadUri\": \"https://github.com/hadolint/hadolint\", \"version\": \"2.17.0\", \"shortDescription\": {\"text\": \"Dockerfile linter, validate inline bash, written in Haskell\"}}}, \"results\": [{\"level\": \"warning\", \"locations\": [{\"physicalLocation\": {\"artifactLocation\": {\"uri\": \"<string>\"}, \"region\": {\"startLine\": 1, \"endLine\": 1, \"startColumn\": 1, \"endColumn\": 1, \"sourceLanguage\": \"dockerfile\"}}}], \"message\": {\"text\": \"test\"}, \"ruleId\": \"DL2001\"}, {\"level\": \"note\", \"locations\": [{\"physicalLocation\": {\"artifactLocation\": {\"uri\": \"<string>\"}, \"region\": {\"startLine\": 3, \"endLine\": 3, \"startColumn\": 1, \"endColumn\": 1, \"sourceLanguage\": \"dockerfile\"}}}], \"message\": {\"text\": \"test 2\"}, \"ruleId\": \"DL2003\"}], \"defaultSourceLanguage\": \"dockerfile\"}]}")
+}
+
+test "Sarif: does not duplicate output when the same format is given twice" {
+    check_no_duplicate(.Sarif, [rules.Finding { code: "DL2001", severity: .Warning, message: "test", line: 1 }])
+}
+
+test "Sarif: still emits both reports when two distinct formats are given" {
+    check_distinct(.Sarif, .Json, [rules.Finding { code: "DL2001", severity: .Warning, message: "test", line: 1 }])
+}

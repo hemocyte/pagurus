@@ -1,0 +1,26 @@
+// Converted by scripts/port-tests from DL3007Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3007: explicit latest" {
+    check_catches("DL3007", "FROM debian:latest")
+}
+
+test "DL3007: explicit latest with name" {
+    check_catches("DL3007", "FROM debian:latest AS builder")
+}
+
+test "DL3007: explicit tagged" {
+    check_catches_not("DL3007", "FROM debian:jessie")
+}
+
+test "DL3007: explicit SHA" {
+    check_catches_not("DL3007", "FROM hub.docker.io/debian@sha256:7959ed6f7e35f8b1aaa06d1d8259d4ee25aa85a086d5c125480c333183f9deeb")
+}
+
+test "DL3007: explicit tagged and SHA" {
+    check_catches_not("DL3007", "FROM hub.docker.io/debian:latest@sha256:7959ed6f7e35f8b1aaa06d1d8259d4ee25aa85a086d5c125480c333183f9deeb")
+}
+
+test "DL3007: explicit tagged with name" {
+    check_catches_not("DL3007", "FROM debian:jessie AS builder")
+}

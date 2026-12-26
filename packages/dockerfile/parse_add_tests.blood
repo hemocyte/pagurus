@@ -1,0 +1,100 @@
+// Converted by scripts/port-tests from ParseAddSpec.hs of language-docker. Don't edit.
+namespace dockerfile
+
+test "Add: simple ADD" {
+    check_ast(lines([
+        "ADD . /app",
+        "ADD http://foo.bar/baz .",
+    ]), [.Add(Add { sources: ["."], target: "/app" }), .Add(Add { sources: ["http://foo.bar/baz"], target: "." })])
+}
+
+test "Add: multifiles ADD" {
+    check_ast("ADD foo bar baz /app\n", [.Add(Add { sources: ["foo", "bar", "baz"], target: "/app" })])
+}
+
+test "Add: ADD with a line continuation and no space before the backslash" {
+    check_ast(lines([
+        "ADD foo.json\\",
+        "  /root/foo.json",
+    ]), [.Add(Add { sources: ["foo.json"], target: "/root/foo.json" })])
+}
+
+test "Add: list of quoted files" {
+    check_ast("ADD [\"foo\", \"bar\", \"baz\", \"/app\"]\n", [.Add(Add { sources: ["foo", "bar", "baz"], target: "/app" })])
+}
+
+test "Add: with checksum flag" {
+    check_ast("ADD --checksum=sha256:24454f830cdd http://www.example.com/foo bar\n", [.Add(Add { sources: ["http://www.example.com/foo"], target: "bar", checksum: .Some("sha256:24454f830cdd") })])
+}
+
+test "Add: with chown flag" {
+    check_ast("ADD --chown=root:root foo bar\n", [.Add(Add { sources: ["foo"], target: "bar", chown: .Some("root:root") })])
+}
+
+test "Add: with chmod flag" {
+    check_ast("ADD --chmod=640 foo bar\n", [.Add(Add { sources: ["foo"], target: "bar", chmod: .Some("640") })])
+}
+
+test "Add: with link flag" {
+    check_ast("ADD --link foo bar\n", [.Add(Add { sources: ["foo"], target: "bar", link: .Some(true) })])
+}
+
+test "Add: with link flag explicit true" {
+    check_ast("ADD --link=true foo bar\n", [.Add(Add { sources: ["foo"], target: "bar", link: .Some(true) })])
+}
+
+test "Add: with link flag explicit false" {
+    check_ast("ADD --link=false foo bar\n", [.Add(Add { sources: ["foo"], target: "bar", link: .Some(false) })])
+}
+
+test "Add: with keep-git-dir flag" {
+    check_ast("ADD --keep-git-dir foo bar\n", [.Add(Add { sources: ["foo"], target: "bar", keep_git_dir: .Some(true) })])
+}
+
+test "Add: with keep-git-dir flag explicit true" {
+    check_ast("ADD --keep-git-dir=true foo bar\n", [.Add(Add { sources: ["foo"], target: "bar", keep_git_dir: .Some(true) })])
+}
+
+test "Add: with keep-git-dir flag explicit false" {
+    check_ast("ADD --keep-git-dir=false foo bar\n", [.Add(Add { sources: ["foo"], target: "bar", keep_git_dir: .Some(false) })])
+}
+
+test "Add: with chown and chmod flag" {
+    check_ast("ADD --chown=root:root --chmod=640 foo bar\n", [.Add(Add { sources: ["foo"], target: "bar", chown: .Some("root:root"), chmod: .Some("640") })])
+}
+
+test "Add: with chown and chmod flag other order" {
+    check_ast("ADD --chmod=640 --chown=root:root foo bar\n", [.Add(Add { sources: ["foo"], target: "bar", chown: .Some("root:root"), chmod: .Some("640") })])
+}
+
+test "Add: with all flags" {
+    check_ast("ADD --chmod=640 --chown=root:root --checksum=sha256:24454f830cdd --link --keep-git-dir --unpack foo bar\n", [.Add(Add { sources: ["foo"], target: "bar", checksum: .Some("sha256:24454f830cdd"), chown: .Some("root:root"), chmod: .Some("640"), link: .Some(true), keep_git_dir: .Some(true), unpack: .Some(true) })])
+}
+
+test "Add: list of quoted files and chown" {
+    check_ast("ADD --chown=user:group [\"foo\", \"bar\", \"baz\", \"/app\"]\n", [.Add(Add { sources: ["foo", "bar", "baz"], target: "/app", chown: .Some("user:group") })])
+}
+
+test "Add: with unpack flag" {
+    check_ast("ADD --unpack http://www.example.com/archive.tar.gz /download\n", [.Add(Add { sources: ["http://www.example.com/archive.tar.gz"], target: "/download", unpack: .Some(true) })])
+}
+
+test "Add: with unpack flag explicit true" {
+    check_ast("ADD --unpack=true http://www.example.com/archive.tar.gz /download\n", [.Add(Add { sources: ["http://www.example.com/archive.tar.gz"], target: "/download", unpack: .Some(true) })])
+}
+
+test "Add: with unpack flag explicit false" {
+    check_ast("ADD --unpack=false my-archive.tar.gz .\n", [.Add(Add { sources: ["my-archive.tar.gz"], target: ".", unpack: .Some(false) })])
+}
+
+test "Add: with exclude flag" {
+    check_ast("ADD --exclude=*.tmp foo bar\n", [.Add(Add { sources: ["foo"], target: "bar", excludes: ["*.tmp"] })])
+}
+
+test "Add: with multiple exclude flags" {
+    check_ast("ADD --exclude=*.tmp --exclude=*.log foo bar\n", [.Add(Add { sources: ["foo"], target: "bar", excludes: ["*.tmp", "*.log"] })])
+}
+
+test "Add: with exclude and other flags" {
+    check_ast("ADD --chown=root:root --exclude=*.tmp foo bar\n", [.Add(Add { sources: ["foo"], target: "bar", chown: .Some("root:root"), excludes: ["*.tmp"] })])
+}

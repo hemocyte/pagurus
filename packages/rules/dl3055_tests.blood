@@ -1,0 +1,22 @@
+// Converted by scripts/port-tests from DL3055Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3055: not ok with label not containing git hash" {
+    check_catches_with(Settings { label_schema: [Label { name: "githash", kind: .Hash }] }, "DL3055", "LABEL githash=\"not-git-hash\"")
+    check_on_build_catches_with(Settings { label_schema: [Label { name: "githash", kind: .Hash }] }, "DL3055", "LABEL githash=\"not-git-hash\"")
+}
+
+test "DL3055: ok with label containing short git hash" {
+    check_catches_not_with(Settings { label_schema: [Label { name: "githash", kind: .Hash }] }, "DL3055", "LABEL githash=\"2dbfae9\"")
+    check_on_build_catches_not_with(Settings { label_schema: [Label { name: "githash", kind: .Hash }] }, "DL3055", "LABEL githash=\"2dbfae9\"")
+}
+
+test "DL3055: ok with label containing long git hash" {
+    check_catches_not_with(Settings { label_schema: [Label { name: "githash", kind: .Hash }] }, "DL3055", "LABEL githash=\"43c572f1272b6b3171dd1db9e41b7027128ce080\"")
+    check_on_build_catches_not_with(Settings { label_schema: [Label { name: "githash", kind: .Hash }] }, "DL3055", "LABEL githash=\"43c572f1272b6b3171dd1db9e41b7027128ce080\"")
+}
+
+test "DL3055: ok with other label not containing git hash" {
+    check_catches_not_with(Settings { label_schema: [Label { name: "githash", kind: .Hash }] }, "DL3055", "LABEL other=\"foo\"")
+    check_on_build_catches_not_with(Settings { label_schema: [Label { name: "githash", kind: .Hash }] }, "DL3055", "LABEL other=\"bar\"")
+}

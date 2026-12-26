@@ -1,0 +1,68 @@
+// Converted by scripts/port-tests from DL3022Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3022: warn on missing alias" {
+    check_catches("DL3022", "COPY --from=foo bar .")
+}
+
+test "DL3022: warn on alias defined after" {
+    check_catches("DL3022", lines([
+        "FROM scratch",
+        "COPY --from=build foo .",
+        "FROM node as build",
+        "RUN baz",
+    ]))
+}
+
+test "DL3022: don't warn on correctly defined aliases" {
+    check_catches_not("DL3022", lines([
+        "FROM scratch as build",
+        "RUN foo",
+        "FROM node",
+        "COPY --from=build foo .",
+        "RUN baz",
+    ]))
+}
+
+test "DL3022: don't warn on external images" {
+    check_catches_not("DL3022", "COPY --from=haskell:latest bar .")
+}
+
+test "DL3022: warn on invalid stage count as --from=<count>" {
+    check_catches("DL3022", "COPY --from=0 bar .")
+}
+
+test "DL3022: don't warn on valid stage count as --from=<count>" {
+    check_catches_not("DL3022", lines([
+        "FROM scratch as build",
+        "RUN foo",
+        "FROM node",
+        "COPY --from=0 foo .",
+    ]))
+}
+
+test "DL3022: don't warn on valid stage count as --from=<count> (2)" {
+    check_catches_not("DL3022", lines(["FROM scratch", "RUN foo", "FROM node", "COPY --from=0 foo ."]))
+}
+
+test "DL3022: don't warn on a variable as --from=<var>" {
+    check_catches_not("DL3022", lines([
+        "ARG SRC=builder",
+        "FROM scratch AS builder",
+        "RUN foo",
+        "FROM node",
+        "COPY --from=$$SRC foo .",
+        "COPY --from=$${SRC} foo .",
+        "COPY --from=\"$${SRC}\" foo .",
+    ]))
+}
+
+test "DL3022: warn on an undefined alias next to a variable" {
+    check_catches("DL3022", lines([
+        "ARG SRC=builder",
+        "FROM scratch AS builder",
+        "FROM node",
+        "COPY --from=$${SRC} foo .",
+        "COPY --from=nonexistent bar .",
+    ]))
+}

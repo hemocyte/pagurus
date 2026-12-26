@@ -1,0 +1,297 @@
+// Converted by scripts/port-tests from DL3009Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3009: apt-get no cleanup" {
+    check_catches("DL3009", lines(["FROM scratch", "RUN apt-get update && apt-get install python"]))
+    check_on_build_catches("DL3009", lines(["FROM scratch", "RUN apt-get update && apt-get install python"]))
+}
+
+test "DL3009: apt-get cleanup in stage image" {
+    check_catches_not("DL3009", lines([
+        "FROM ubuntu as foo",
+        "RUN apt-get update && apt-get install python",
+        "FROM scratch",
+        "RUN echo hey!",
+    ]))
+    check_on_build_catches("DL3009", lines([
+        "FROM ubuntu as foo",
+        "RUN apt-get update && apt-get install python",
+        "FROM scratch",
+        "RUN echo hey!",
+    ]))
+}
+
+test "DL3009: apt-get no cleanup in last stage" {
+    check_catches("DL3009", lines([
+        "FROM ubuntu as foo",
+        "RUN hey!",
+        "FROM scratch",
+        "RUN apt-get update && apt-get install python",
+    ]))
+    check_on_build_catches("DL3009", lines([
+        "FROM ubuntu as foo",
+        "RUN hey!",
+        "FROM scratch",
+        "RUN apt-get update && apt-get install python",
+    ]))
+}
+
+test "DL3009: apt-get no cleanup in intermediate stage" {
+    check_catches("DL3009", lines([
+        "FROM ubuntu as foo",
+        "RUN apt-get update && apt-get install python",
+        "FROM foo",
+        "RUN hey!",
+    ]))
+    check_on_build_catches("DL3009", lines([
+        "FROM ubuntu as foo",
+        "RUN apt-get update && apt-get install python",
+        "FROM foo",
+        "RUN hey!",
+    ]))
+}
+
+test "DL3009: no warn apt-get cleanup in intermediate stage that cleans lists" {
+    check_catches_not("DL3009", lines([
+        "FROM ubuntu as foo",
+        "RUN apt-get update && apt-get install python && rm -rf /var/lib/apt/lists/*",
+        "FROM foo",
+        "RUN hey!",
+    ]))
+    check_on_build_catches_not("DL3009", lines([
+        "FROM ubuntu as foo",
+        "RUN apt-get update && apt-get install python && rm -rf /var/lib/apt/lists/*",
+        "FROM foo",
+        "RUN hey!",
+    ]))
+}
+
+test "DL3009: no warn apt-get cleanup in intermediate stage when stage not used later" {
+    check_catches_not("DL3009", lines([
+        "FROM ubuntu as foo",
+        "RUN apt-get update && apt-get install python",
+        "FROM scratch",
+        "RUN hey!",
+    ]))
+    check_on_build_catches("DL3009", lines([
+        "FROM ubuntu as foo",
+        "RUN apt-get update && apt-get install python",
+        "FROM scratch",
+        "RUN hey!",
+    ]))
+}
+
+test "DL3009: apt-get cleanup" {
+    check_catches_not("DL3009", lines([
+        "FROM scratch",
+        "RUN apt-get update && apt-get install python && rm -rf /var/lib/apt/lists/*",
+    ]))
+    check_on_build_catches_not("DL3009", lines([
+        "FROM scratch",
+        "RUN apt-get update && apt-get install python && rm -rf /var/lib/apt/lists/*",
+    ]))
+}
+
+test "DL3009: don't warn: BuildKit cache mount to apt lists directory" {
+    check_catches_not("DL3009", "RUN --mount=type=cache,target=/var/lib/apt/lists \\    apt-get update && apt-get install python")
+    check_on_build_catches_not("DL3009", "RUN --mount=type=cache,target=/var/lib/apt/lists \\    apt-get update && apt-get install python")
+}
+
+test "DL3009: don't warn: BuildKit cache mount to apt directories 1" {
+    check_catches_not("DL3009", "RUN --mount=type=cache,target=/var/lib/apt \\    --mount=type=cache,target=/var/cache/apt \\    rm -f /etc/apt/apt.conf.d/docker-clean && \\    apt-get update && apt-get install python")
+    check_on_build_catches_not("DL3009", "RUN --mount=type=cache,target=/var/lib/apt \\    --mount=type=cache,target=/var/cache/apt \\    rm -f /etc/apt/apt.conf.d/docker-clean && \\    apt-get update && apt-get install python")
+}
+
+test "DL3009: don't warn: BuildKit cache mount to apt directories 2" {
+    check_catches_not("DL3009", lines([
+        "RUN rm -f /etc/apt/apt.conf.d/docker-clean",
+        "RUN --mount=type=cache,target=/var/cache/apt \\",
+        "    --mount=type=cache,target=/var/lib/apt \\",
+        "    apt-get update && apt-get install foo",
+    ]))
+    check_on_build_catches_not("DL3009", lines([
+        "RUN rm -f /etc/apt/apt.conf.d/docker-clean",
+        "RUN --mount=type=cache,target=/var/cache/apt \\",
+        "    --mount=type=cache,target=/var/lib/apt \\",
+        "    apt-get update && apt-get install foo",
+    ]))
+}
+
+test "DL3009: warn: BuildKit cache mount to apt cache directory only" {
+    check_catches("DL3009", lines([
+        "RUN --mount=type=cache,target=/var/cache/apt \\",
+        "    rm -f /etc/apt/apt.conf.d/docker-clean && \\",
+        "    apt-get update && apt-get install python",
+    ]))
+    check_on_build_catches("DL3009", lines([
+        "RUN --mount=type=cache,target=/var/cache/apt \\",
+        "    rm -f /etc/apt/apt.conf.d/docker-clean && \\",
+        "    apt-get update && apt-get install python",
+    ]))
+}
+
+test "DL3009: warn: BuildKit cache mount to apt lists directory only" {
+    check_catches("DL3009", lines([
+        "RUN rm -f /etc/apt/apt.conf.d/docker-clean",
+        "RUN --mount=type=cache,target=/var/lib/apt \\",
+        "    apt-get update && apt-get install python",
+    ]))
+    check_on_build_catches("DL3009", lines([
+        "RUN rm -f /etc/apt/apt.conf.d/docker-clean",
+        "RUN --mount=type=cache,target=/var/lib/apt \\",
+        "    apt-get update && apt-get install python",
+    ]))
+}
+
+test "DL3009: don't warn: tmpfs mount to apt cache and lists directory" {
+    check_catches_not("DL3009", lines([
+        "RUN \\",
+        "  --mount=type=tmpfs,target=/var/cache/apt \\",
+        "  --mount=type=tmpfs,target=/var/lib/apt \\",
+        "  apt-get update",
+    ]))
+    check_on_build_catches_not("DL3009", lines([
+        "RUN \\",
+        "  --mount=type=tmpfs,target=/var/cache/apt \\",
+        "  --mount=type=tmpfs,target=/var/lib/apt \\",
+        "  apt-get update",
+    ]))
+}
+
+test "DL3009: don't warn: tmpfs mount to apt cache and cache mount to lists directory" {
+    check_catches_not("DL3009", lines([
+        "RUN \\",
+        "  --mount=type=tmpfs,target=/var/cache/apt \\",
+        "  --mount=type=cache,target=/var/lib/apt \\",
+        "  apt-get update",
+    ]))
+    check_on_build_catches_not("DL3009", lines([
+        "RUN \\",
+        "  --mount=type=tmpfs,target=/var/cache/apt \\",
+        "  --mount=type=cache,target=/var/lib/apt \\",
+        "  apt-get update",
+    ]))
+}
+
+test "DL3009: don't warn: cache mount to apt cache and tmpfs mount to lists directory" {
+    check_catches_not("DL3009", lines([
+        "RUN \\",
+        "  --mount=type=cache,target=/var/cache/apt \\",
+        "  --mount=type=tmpfs,target=/var/lib/apt \\",
+        "  apt-get update",
+    ]))
+    check_on_build_catches_not("DL3009", lines([
+        "RUN \\",
+        "  --mount=type=cache,target=/var/cache/apt \\",
+        "  --mount=type=tmpfs,target=/var/lib/apt \\",
+        "  apt-get update",
+    ]))
+}
+
+test "DL3009: don't warn: cache mount to apt cache and lists directory" {
+    check_catches_not("DL3009", lines([
+        "RUN \\",
+        "  --mount=type=cache,target=/var/cache/apt \\",
+        "  --mount=type=cache,target=/var/lib/apt \\",
+        "  apt-get update",
+    ]))
+    check_on_build_catches_not("DL3009", lines([
+        "RUN \\",
+        "  --mount=type=cache,target=/var/cache/apt \\",
+        "  --mount=type=cache,target=/var/lib/apt \\",
+        "  apt-get update",
+    ]))
+}
+
+test "DL3009: apt no cleanup" {
+    check_catches("DL3009", lines(["FROM scratch", "RUN apt update && apt install python"]))
+    check_on_build_catches("DL3009", lines(["FROM scratch", "RUN apt update && apt install python"]))
+}
+
+test "DL3009: apt cleanup" {
+    check_catches_not("DL3009", lines([
+        "FROM scratch",
+        "RUN apt update && apt install python && rm -rf /var/lib/apt/lists/*",
+    ]))
+    check_on_build_catches_not("DL3009", lines([
+        "FROM scratch",
+        "RUN apt update && apt install python && rm -rf /var/lib/apt/lists/*",
+    ]))
+}
+
+test "DL3009: aptitude no cleanup" {
+    check_catches("DL3009", lines(["FROM scratch", "RUN aptitude update && aptitude install python"]))
+    check_on_build_catches("DL3009", lines([
+        "FROM scratch",
+        "RUN aptitude update && aptitude install python",
+    ]))
+}
+
+test "DL3009: aptitude cleanup" {
+    check_catches_not("DL3009", lines([
+        "FROM scratch",
+        "RUN aptitude update && aptitude install python && rm -rf /var/lib/apt/lists/*",
+    ]))
+    check_on_build_catches_not("DL3009", lines([
+        "FROM scratch",
+        "RUN aptitude update && aptitude install python && rm -rf /var/lib/apt/lists/*",
+    ]))
+}
+
+test "DL3009: ok with strict all-args matching for aptitude cleanup" {
+    check_catches_not("DL3009", "RUN aptitude update && aptitude install python && rm -rf /var/lib/apt/lists/*")
+    check_catches_not("DL3009", "RUN rm -rf /foo/bar && aptitude update && aptitude install python && rm -rf /var/lib/apt/lists/*")
+    check_catches_not("DL3009", "RUN aptitude update && rm -rf /foo/bar && aptitude install python && rm -rf /var/lib/apt/lists/*")
+    check_on_build_catches_not("DL3009", "RUN aptitude update && aptitude install python && rm -rf /var/lib/apt/lists/*")
+    check_on_build_catches_not("DL3009", "RUN rm -rf /foo/bar && aptitude update && aptitude install python && rm -rf /var/lib/apt/lists/*")
+    check_on_build_catches_not("DL3009", "RUN aptitude update && rm -rf /foo/bar && aptitude install python && rm -rf /var/lib/apt/lists/*")
+}
+
+test "DL3009: not ok with strict all-args matching for aptitude cleanup" {
+    check_catches("DL3009", "RUN aptitude update && aptitude install python && rm -rf /var/cache/libdnf5")
+    check_catches("DL3009", "RUN aptitude update && aptitude install python && rm -rf /var/cache/yum/*")
+    check_on_build_catches("DL3009", "RUN aptitude update && aptitude install python && rm -rf /var/cache/libdnf5")
+    check_on_build_catches("DL3009", "RUN aptitude update && aptitude install python && rm -rf /var/cache/yum/*")
+}
+
+test "DL3009: ok with any form of recursive removal of the apt lists" {
+    check_catches_not("DL3009", "RUN apt-get update && apt-get install python && rm -fr /var/lib/apt/lists/*")
+    check_catches_not("DL3009", "RUN apt-get update && apt-get install python && rm -r -f /var/lib/apt/lists/*")
+    check_catches_not("DL3009", "RUN apt-get update && apt-get install python && rm -Rf /var/lib/apt/lists/*")
+    check_catches_not("DL3009", "RUN apt-get update && apt-get install python && rm --recursive --force /var/lib/apt/lists/*")
+    check_catches_not("DL3009", "RUN apt-get update && apt-get install python && rm -rf /var/lib/apt/lists")
+    check_catches_not("DL3009", "RUN apt-get update && apt-get install python && rm -rf /var/lib/apt/lists/")
+    check_on_build_catches_not("DL3009", "RUN apt-get update && apt-get install python && rm -fr /var/lib/apt/lists/*")
+    check_on_build_catches_not("DL3009", "RUN apt-get update && apt-get install python && rm -r -f /var/lib/apt/lists/*")
+    check_on_build_catches_not("DL3009", "RUN apt-get update && apt-get install python && rm -Rf /var/lib/apt/lists/*")
+    check_on_build_catches_not("DL3009", "RUN apt-get update && apt-get install python && rm --recursive --force /var/lib/apt/lists/*")
+    check_on_build_catches_not("DL3009", "RUN apt-get update && apt-get install python && rm -rf /var/lib/apt/lists")
+    check_on_build_catches_not("DL3009", "RUN apt-get update && apt-get install python && rm -rf /var/lib/apt/lists/")
+}
+
+test "DL3009: not ok with a non-recursive removal of the apt lists" {
+    check_catches("DL3009", "RUN apt-get update && apt-get install python && rm /var/lib/apt/lists/*")
+    check_on_build_catches("DL3009", "RUN apt-get update && apt-get install python && rm /var/lib/apt/lists/*")
+}
+
+test "DL3009: apt-get distclean counts as cleanup" {
+    check_catches_not("DL3009", lines([
+        "FROM scratch",
+        "RUN apt-get update && apt-get install python && apt-get distclean",
+    ]))
+    check_on_build_catches_not("DL3009", lines([
+        "FROM scratch",
+        "RUN apt-get update && apt-get install python && apt-get distclean",
+    ]))
+}
+
+test "DL3009: apt dist-clean alias counts as cleanup" {
+    check_catches_not("DL3009", lines([
+        "FROM scratch",
+        "RUN apt update && apt install python && apt dist-clean",
+    ]))
+    check_on_build_catches_not("DL3009", lines([
+        "FROM scratch",
+        "RUN apt update && apt install python && apt dist-clean",
+    ]))
+}

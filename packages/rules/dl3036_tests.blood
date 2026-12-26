@@ -1,0 +1,28 @@
+// Converted by scripts/port-tests from DL3036Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3036: not ok without zypper clean" {
+    check_catches("DL3036", "RUN zypper install -y mariadb=10.4")
+    check_on_build_catches("DL3036", "RUN zypper install -y mariadb=10.4")
+}
+
+test "DL3036: ok with zypper clean" {
+    check_catches_not("DL3036", "RUN zypper install -y mariadb=10.4 && zypper clean")
+    check_catches_not("DL3036", "RUN zypper install -y mariadb=10.4 && zypper cc")
+    check_on_build_catches_not("DL3036", "RUN zypper install -y mariadb=10.4 && zypper clean")
+    check_on_build_catches_not("DL3036", "RUN zypper install -y mariadb=10.4 && zypper cc")
+}
+
+test "DL3036: not ok with clean before install" {
+    check_catches("DL3036", "RUN zypper clean && zypper install -y mariadb=10.4")
+}
+
+test "DL3036: ok when mount type cache is used" {
+    check_catches_not("DL3036", "RUN --mount=type=cache,target=/var/cache/zypp zypper install -y mariadb")
+    check_on_build_catches_not("DL3036", "RUN --mount=type=cache,target=/var/cache/zypp zypper install -y mariadb")
+}
+
+test "DL3036: ok when mount type tmpfs is used" {
+    check_catches_not("DL3036", "RUN --mount=type=tmpfs,target=/var/cache/zypp zypper install -y mariadb")
+    check_on_build_catches_not("DL3036", "RUN --mount=type=tmpfs,target=/var/cache/zypp zypper install -y mariadb")
+}

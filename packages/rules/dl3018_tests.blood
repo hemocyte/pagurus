@@ -1,0 +1,149 @@
+// Converted by scripts/port-tests from DL3018Spec.hs of hadolint. Don't edit.
+namespace rules
+
+test "DL3018: apk add version pinning single" {
+    check_catches("DL3018", "RUN apk add flex")
+    check_on_build_catches("DL3018", "RUN apk add flex")
+}
+
+test "DL3018: apk add no version pinning single" {
+    check_catches_not("DL3018", "RUN apk add flex=2.6.4-r1")
+    check_on_build_catches_not("DL3018", "RUN apk add flex=2.6.4-r1")
+}
+
+test "DL3018: apk add tilde version pinning single" {
+    check_catches_not("DL3018", "RUN apk add --no-cache git~2.52.0")
+    check_on_build_catches_not("DL3018", "RUN apk add --no-cache git~2.52.0")
+}
+
+test "DL3018: apk add ~= and =~ version pinning" {
+    check_catches_not("DL3018", "RUN apk add --no-cache git~=2.52")
+    check_catches_not("DL3018", "RUN apk add --no-cache git=~2.52")
+    check_on_build_catches_not("DL3018", "RUN apk add --no-cache git~=2.52")
+    check_on_build_catches_not("DL3018", "RUN apk add --no-cache git=~2.52")
+}
+
+test "DL3018: apk add version pinned chained" {
+    check_catches_not("DL3018", lines([
+        "RUN apk add --no-cache flex=2.6.4-r1 \\",
+        " && pip install -r requirements.txt",
+    ]))
+    check_on_build_catches_not("DL3018", lines([
+        "RUN apk add --no-cache flex=2.6.4-r1 \\",
+        " && pip install -r requirements.txt",
+    ]))
+}
+
+test "DL3018: apk add version pinned regression" {
+    check_catches_not("DL3018", lines([
+        "RUN apk add --no-cache \\",
+        "flex=2.6.4-r1 \\",
+        "libffi=3.2.1-r3 \\",
+        "python2=2.7.13-r1 \\",
+        "libbz2=1.0.6-r5",
+    ]))
+    check_on_build_catches_not("DL3018", lines([
+        "RUN apk add --no-cache \\",
+        "flex=2.6.4-r1 \\",
+        "libffi=3.2.1-r3 \\",
+        "python2=2.7.13-r1 \\",
+        "libbz2=1.0.6-r5",
+    ]))
+}
+
+test "DL3018: apk add version pinned with fuzzy versions" {
+    check_catches_not("DL3018", lines([
+        "RUN apk add --no-cache \\",
+        "  \"flex>=2.6.1-r1\" \\",
+        "  \"libffi~3.2.1\" \\",
+        "  \"python3<3.6.12-r2\" \\",
+        "  \"libbz2=~1.0.6-r4\"",
+    ]))
+    check_on_build_catches_not("DL3018", lines([
+        "RUN apk add --no-cache \\",
+        "  \"flex>=2.6.1-r1\" \\",
+        "  \"libffi~3.2.1\" \\",
+        "  \"python3<3.6.12-r2\" \\",
+        "  \"libbz2=~1.0.6-r4\"",
+    ]))
+}
+
+test "DL3018: apk add version pinned regression - one missed" {
+    check_catches("DL3018", lines([
+        "RUN apk add --no-cache \\",
+        "flex=2.6.4-r1 \\",
+        "libffi \\",
+        "python2=2.7.13-r1 \\",
+        "libbz2=1.0.6-r5",
+    ]))
+    check_on_build_catches("DL3018", lines([
+        "RUN apk add --no-cache \\",
+        "flex=2.6.4-r1 \\",
+        "libffi \\",
+        "python2=2.7.13-r1 \\",
+        "libbz2=1.0.6-r5",
+    ]))
+}
+
+test "DL3018: apk add virtual package" {
+    check_catches_not("DL3018", lines([
+        "RUN apk add \\",
+        "--virtual build-dependencies \\",
+        "python-dev=1.1.1 build-base=2.2.2 wget=3.3.3 \\",
+        "&& pip install -r requirements.txt \\",
+        "&& python setup.py install \\",
+        "&& apk del build-dependencies",
+    ]))
+    check_on_build_catches_not("DL3018", lines([
+        "RUN apk add \\",
+        "--virtual build-dependencies \\",
+        "python-dev=1.1.1 build-base=2.2.2 wget=3.3.3 \\",
+        "&& pip install -r requirements.txt \\",
+        "&& python setup.py install \\",
+        "&& apk del build-dependencies",
+    ]))
+}
+
+test "DL3018: apk add with repository without equal sign" {
+    check_catches_not("DL3018", lines([
+        "RUN apk add --no-cache \\",
+        "--repository https://nl.alpinelinux.org/alpine/edge/testing \\",
+        "flow=0.78.0-r0",
+    ]))
+    check_on_build_catches_not("DL3018", lines([
+        "RUN apk add --no-cache \\",
+        "--repository https://nl.alpinelinux.org/alpine/edge/testing \\",
+        "flow=0.78.0-r0",
+    ]))
+}
+
+test "DL3018: apk add with repository with equal sign" {
+    check_catches_not("DL3018", lines([
+        "RUN apk add --no-cache \\",
+        "--repository=https://nl.alpinelinux.org/alpine/edge/testing \\",
+        "flow=0.78.0-r0",
+    ]))
+    check_on_build_catches_not("DL3018", lines([
+        "RUN apk add --no-cache \\",
+        "--repository=https://nl.alpinelinux.org/alpine/edge/testing \\",
+        "flow=0.78.0-r0",
+    ]))
+}
+
+test "DL3018: apk add with repository (-X) without equal sign" {
+    check_catches_not("DL3018", lines([
+        "RUN apk add --no-cache \\",
+        "-X https://nl.alpinelinux.org/alpine/edge/testing \\",
+        "flow=0.78.0-r0",
+    ]))
+    check_on_build_catches_not("DL3018", lines([
+        "RUN apk add --no-cache \\",
+        "-X https://nl.alpinelinux.org/alpine/edge/testing \\",
+        "flow=0.78.0-r0",
+    ]))
+}
+
+test "DL3018: don't trigger when installing from .apk file" {
+    check_catches_not("DL3018", "RUN apk add mypackage-1.1.1.apk")
+    check_on_build_catches_not("DL3018", "RUN apk add mypackage-1.1.1.apk")
+}

@@ -1,0 +1,7 @@
+/// DL3035: `zypper dist-upgrade`.
+namespace rules
+
+pub fn dl3035(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem { code: "DL3035", severity: .Warning, message: "Do not use `zypper dist-upgrade`." }
+    d.both_with(["zypper"]) { steps => problem.where_command(steps) { c => c.runs(["zypper"], ["dist-upgrade", "dup"]) } }
+}

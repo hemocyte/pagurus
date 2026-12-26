@@ -1,0 +1,17 @@
+/// DL3023: `COPY --from` the stage it's in.
+namespace rules
+
+pub fn dl3023(d: Dockerfile) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3023",
+        severity: .Error,
+        message: "`COPY --from` cannot reference its own `FROM` alias",
+    }
+    let current: Option<str> = .None
+    let out: Vec<Finding> = []
+    for s in d.steps {
+        if s.instruction is .From(base) { current = base.alias.clone() }
+        if s.instruction is .Copy(copy) && copy.from is .Some(_) && copy.from == current { out.push(problem.at(s.line)) }
+    }
+    out
+}

@@ -1,0 +1,10 @@
+Package {
+    name: "config"
+    version: "0.1.0" // x-release-please-version
+    caps: []
+    deps: [
+        Dep { name: "report", source: .Workspace },
+        Dep { name: "rules", source: .Workspace },
+        Dep { name: "yaml", source: .Blood },
+    ]
+}

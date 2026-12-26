@@ -1,0 +1,12 @@
+/// DL3043: instructions that can't be in `ONBUILD`.
+namespace rules
+
+pub fn dl3043(d: Dockerfile) -> Vec<Finding> {
+    Problem {
+        code: "DL3043",
+        severity: .Error,
+        message: "`ONBUILD`, `FROM` or `MAINTAINER` triggered from within `ONBUILD` instruction.",
+    }.where_step(d.triggers) { s =>
+        s.instruction is .OnBuild(_) || s.instruction is .From(_) || s.instruction is .Maintainer(_)
+    }
+}

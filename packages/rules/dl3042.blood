@@ -1,0 +1,51 @@
+/// DL3042: `pip install` that leaves a cache.
+namespace rules
+
+priv const TRUTHY: [str; 10] = ["1", "true", "True", "TRUE", "on", "On", "ON", "yes", "Yes", "YES"]
+
+pub fn dl3042(d: Dockerfile) -> Vec<Finding> { d.both(keeps_pip_cache) }
+
+priv fn keeps_pip_cache(steps: Vec<Step>) -> Vec<Finding> {
+    let problem = Problem {
+        code: "DL3042",
+        severity: .Warning,
+        message: "Avoid use of cache directory with pip. Use `pip install --no-cache-dir <package>`",
+    }
+    if !steps.any({ s => s.script.any { c => c.is_pip_install() } }) { return [] }
+    let disabled = StageMark {}
+    let out: Vec<Finding> = []
+    for s in steps {
+        match s.instruction {
+            .From(base) => disabled.enter(base)
+            .Env(pairs) => {
+                let first = pairs.find_index { p => p.key == "PIP_NO_CACHE_DIR" }
+                if first is .Some(i) && is_any_of(pairs[i].value, TRUTHY) { disabled.mark() }
+            }
+            .Run(run) => {
+                if !disabled.holds() && !disables_pip_cache(script_of(s.instruction))
+                    && s.script.any({ c => c.is_pip_install() && !c.has_arg("--no-cache-dir") && !wraps_pip(c) })
+                    && !has_scratch_mount(run.flags, ".cache/pip") {
+                    out.push(problem.at(s.line))
+                }
+            }
+            _ => ()
+        }
+    }
+    out
+}
+
+/// Whether a script sets the variable that turns the cache off.
+priv fn disables_pip_cache(script: view str) -> bool {
+    let name = "PIP_NO_CACHE_DIR="
+    match script.find_sub_in(0, script.len(), name) {
+        .Some(at) => TRUTHY.any { value => script[at + name.len()..].starts_with(value) }
+        .None => false
+    }
+}
+
+priv fn wraps_pip(c: Command) -> bool {
+    for wrapper in ["pipx", "pipenv"] {
+        if c.name.contains(wrapper) || (c.name.starts_with("python") && c.has_run(["-m", wrapper.clone()])) { return true }
+    }
+    false
+}

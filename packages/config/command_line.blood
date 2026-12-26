@@ -1,0 +1,245 @@
+/// The command line, read like hadolint's: flags and files in any order.
+namespace config
+
+@derive(Eq, Show)
+pub struct CommandLine {
+    pub version: bool = false
+    pub config_file: Option<str> = .None
+    pub files: Vec<str> = []
+    pub file_path_in_report: Option<str> = .None
+    pub outputs: Vec<str> = []
+    pub settings: Partial = Partial {}
+}
+
+/// What the user asks for.
+pub enum Request {
+    Run { line: CommandLine }
+    Help
+    /// The arguments are wrong. `message` says why.
+    Refused { message: str }
+    /// A shell asks for completions of a word, or for a script that asks for them.
+    Complete { request: Completion }
+}
+
+priv struct Flag {
+    /// Without the dashes. Empty if there is none.
+    short: str = ""
+    long: str
+    /// What stands for the value in the help, or empty for a switch.
+    value: str = ""
+    /// Whether it can be given more than once.
+    many: bool = false
+    help: str
+}
+
+/// Every flag, in the order of the help.
+priv const FLAGS: [Flag; 19] = [
+    Flag { short: "h", long: "help", help: "Show this help text" },
+    Flag { short: "v", long: "version", help: "Show version" },
+    Flag { short: "c", long: "config", value: "FILENAME", help: "Path to the configuration file" },
+    Flag {
+        long: "file-path-in-report",
+        value: "FILEPATHINREPORT",
+        help: "The file path referenced in the generated report. This only applies for the 'checkstyle', 'codeclimate', 'sonarqube', 'junit' and 'gitlab_codeclimate' formats and is useful when running Hemolint with Docker to set the correct file path.",
+    },
+    Flag { short: "o", long: "output", value: "OUTPUT", many: true, help: "Output destination file" },
+    Flag { long: "no-fail", help: "Don't exit with a failure status code when any rule is violated" },
+    Flag { long: "no-color", help: "Don't colorize output" },
+    Flag { short: "V", long: "verbose", help: "Enables verbose logging of Hemolint's output to stderr" },
+    Flag {
+        short: "f",
+        long: "format",
+        value: "ARG",
+        many: true,
+        help: "The output format for the results [tty | json | checkstyle | codeclimate | gitlab_codeclimate | gnu | codacy | sonarqube | sarif | junit] (default: tty)",
+    },
+    Flag { long: "error", value: "RULECODE", many: true, help: "Make the rule `RULECODE` have the level `error`" },
+    Flag { long: "warning", value: "RULECODE", many: true, help: "Make the rule `RULECODE` have the level `warning`" },
+    Flag { long: "info", value: "RULECODE", many: true, help: "Make the rule `RULECODE` have the level `info`" },
+    Flag { long: "style", value: "RULECODE", many: true, help: "Make the rule `RULECODE` have the level `style`" },
+    Flag {
+        long: "ignore",
+        value: "RULECODE",
+        many: true,
+        // It adds to the list in the file, whatever this says. hadolint does the same.
+        help: "A rule to ignore. If present, the ignore list in the config file is ignored",
+    },
+    Flag {
+        long: "trusted-registry",
+        value: "REGISTRY (e.g. docker.io)",
+        many: true,
+        help: "A docker registry to allow to appear in FROM instructions",
+    },
+    Flag {
+        long: "require-label",
+        value: "LABELSCHEMA (e.g. maintainer:text)",
+        many: true,
+        help: "The option --require-label=label:format makes Hemolint check that the label `label` conforms to format requirement `format`",
+    },
+    Flag { long: "strict-labels", help: "Do not permit labels other than specified in `label-schema`" },
+    Flag { long: "disable-ignore-pragma", help: "Disable inline ignore pragmas `# hadolint ignore=DLxxxx`" },
+    Flag {
+        short: "t",
+        long: "failure-threshold",
+        value: "THRESHOLD",
+        help: "Exit with failure code only when rules with a severity equal to or above THRESHOLD are violated. Accepted values: [error | warning | info | style | ignore | none] (default: info)",
+    },
+]
+
+pub fn read_command_line(args: Vec<str>) -> Request {
+    if completion_request(args) is .Some(request) { return .Complete(request) }
+    let line = CommandLine {}
+    let used: Vec<str> = []
+    let labels: Vec<rules.Label> = []
+    let at: u64 = 0
+    // The switches after the first in `-abc`.
+    let more = ""
+    while at < args.len() || !more.is_empty() {
+        let arg = std.mem.take(mut more)
+        if arg.is_empty() {
+            arg = args[at].clone()
+            at += 1
+        }
+        if arg == "--" {
+            line.files.append_cloned(args.slice(at, args.len()))
+            break
+        }
+        if !arg.starts_with("-") || arg == "-" {
+            line.files.push(arg)
+            continue
+        }
+        // `--name`, `--name=value`, `-n`, `-nvalue`, or `-nm` for `-n -m`.
+        let long = arg.starts_with("--")
+        let inline: Option<str> = .None
+        let name = ""
+        if long {
+            let parts = arg[2..].clone().splitn("=", 2)
+            name = parts[0].clone()
+            if parts.len() == 2 { inline = .Some(parts[1].clone()) }
+        } else {
+            for c: u32 in arg[1..].chars() {
+                name = std.text.from_scalar(c)
+                break
+            }
+            if arg.len() > 1 + name.len() { inline = .Some(arg[1 + name.len()..].clone()) }
+        }
+        let shown = if long { "--$name" } else { "-$name" }
+        let found = FLAGS.find_index { f => if long { f.long == name } else { f.short == name } }
+        let invalid = "Invalid option `$arg'"
+        let flag = match found {
+            .Some(i) => FLAGS[i]
+            .None => return .Refused(invalid)
+        }
+        if used.contains(flag.long) && !flag.many { return .Refused(invalid) }
+        used.push(flag.long.clone())
+        if flag.value.is_empty() {
+            if inline is .Some(others) {
+                if long { return .Refused(invalid) }
+                more = "-$others"
+            }
+            if flag.long == "help" { return .Help }
+            line.turn_on(flag.long)
+            continue
+        }
+        let value = (inline ?? "").clone()
+        if inline is .None {
+            if at == args.len() { return .Refused("The option `$shown` expects an argument.") }
+            value = args[at].clone()
+            at += 1
+        }
+        if line.set(flag.long, value, mut labels) is .Err(problem) { return .Refused("option $shown: $problem") }
+    }
+    line.settings.allowed_registries = sorted(line.settings.allowed_registries)
+    line.settings.label_schema = schema_of(labels)
+    .Run(line)
+}
+
+priv fn CommandLine.turn_on(mut line: CommandLine, flag: str) {
+    match flag {
+        "version" => line.version = true
+        "no-fail" => line.settings.no_fail = .Some(true)
+        "no-color" => line.settings.no_color = .Some(true)
+        "verbose" => line.settings.verbose = .Some(true)
+        "strict-labels" => line.settings.strict_labels = .Some(true)
+        _ => line.settings.disable_ignore_pragma = .Some(true)
+    }
+}
+
+priv fn CommandLine.set(mut line: CommandLine, flag: str, value: str, mut labels: Vec<rules.Label>) -> Result<(), str> {
+    match flag {
+        "config" => line.config_file = .Some(value.clone())
+        "file-path-in-report" => line.file_path_in_report = .Some(value.clone())
+        "output" => line.outputs.push(value.clone())
+        "error" => line.settings.error_rules.push(value.clone())
+        "warning" => line.settings.warning_rules.push(value.clone())
+        "info" => line.settings.info_rules.push(value.clone())
+        "style" => line.settings.style_rules.push(value.clone())
+        "ignore" => line.settings.ignore_rules.push(value.clone())
+        "trusted-registry" => line.settings.allowed_registries.push(value.clone())
+        "format" => match report.Format.of_name(value) {
+            .Some(f) => line.settings.formats.push(f)
+            .None => return .Err("cannot parse value `$value'")
+        }
+        "require-label" => match label_of(value) {
+            .Some(label) => labels.push(label)
+            .None => return .Err("invalid label type: ${value.splitn(":", 2)[1]}")
+        }
+        _ => match severity_of(value) {
+            .Some(severity) => line.settings.failure_threshold = .Some(severity)
+            .None => return .Err("Invalid severity: $value")
+        }
+    }
+    .Ok(())
+}
+
+/// How to call the program, in one paragraph.
+pub fn usage() -> str {
+    let parts: Vec<str> = []
+    for flag in FLAGS {
+        if flag.long == "help" { continue }
+        let short = if flag.short.is_empty() { "" } else { "-${flag.short}|" }
+        let value = if flag.value.is_empty() { "" } else { " ${flag.value}" }
+        parts.push("[$short--${flag.long}$value]")
+        if flag.long == "config" { parts.push("[DOCKERFILE...]") }
+    }
+    let out = "Usage: hemolint"
+    let width = out.len()
+    for part in parts {
+        if width + 1 + part.len() > 79 {
+            out.push(" \n               ")
+            width = 15
+        }
+        out.push(" $part")
+        width += 1 + part.len()
+    }
+    "$out\n"
+}
+
+pub fn help() -> str {
+    let out = "hemolint - Dockerfile linter, a port of hadolint\n\n${usage()}\n  Lint Dockerfile for errors and best practices\n\nAvailable options:\n"
+    for flag in FLAGS {
+        let short = if flag.short.is_empty() { "" } else { "-${flag.short}," }
+        let value = if flag.value.is_empty() { "" } else { " ${flag.value}" }
+        let head = "  $short--${flag.long}$value"
+        out.push(head)
+        // The descriptions start in column 28 and end at 80.
+        let margin = std.text.repeat(" ", 27)
+        let lines = wrapped(flag.help, 53)
+        if head.len() > 25 { out.push("\n$margin") } else { out.push(std.text.repeat(" ", 27 - head.len())) }
+        out.push("${std.text.join(lines, "\n$margin")}\n")
+    }
+    out
+}
+
+/// Breaks a text into lines of at most `width` characters where it has spaces.
+pub fn wrapped(text: str, width: u64) -> Vec<str> {
+    let lines: Vec<str> = []
+    let line = ""
+    for word in text.split(" ") {
+        if !line.is_empty() && line.len() + 1 + word.len() > width { lines.push(std.mem.take(mut line)) }
+        if !line.is_empty() { line.push(" ") }
+        line.push(word)
+    }
+    lines.push(line)
+    lines
+}

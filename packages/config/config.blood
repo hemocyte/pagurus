@@ -1,0 +1,220 @@
+/// What the user can set, and how settings from several places add up.
+namespace config
+
+@derive(Eq, Show)
+pub struct Config {
+    pub no_fail: bool = false
+    pub no_color: bool = false
+    pub verbose: bool = false
+    pub formats: Vec<report.Format> = []
+    pub error_rules: Vec<str> = []
+    pub warning_rules: Vec<str> = []
+    pub info_rules: Vec<str> = []
+    pub style_rules: Vec<str> = []
+    pub ignore_rules: Vec<str> = []
+    /// Sorted, without duplicates.
+    pub allowed_registries: Vec<str> = []
+    /// Sorted by name, without duplicates.
+    pub label_schema: Vec<rules.Label> = []
+    pub strict_labels: bool = false
+    pub disable_ignore_pragma: bool = false
+    pub failure_threshold: rules.Severity = .Info
+}
+
+/// The settings from one place. What isn't set there is `.None` or empty.
+@derive(Eq, Show)
+pub struct Partial {
+    pub no_fail: Option<bool> = .None
+    pub no_color: Option<bool> = .None
+    pub verbose: Option<bool> = .None
+    pub formats: Vec<report.Format> = []
+    pub error_rules: Vec<str> = []
+    pub warning_rules: Vec<str> = []
+    pub info_rules: Vec<str> = []
+    pub style_rules: Vec<str> = []
+    pub ignore_rules: Vec<str> = []
+    pub allowed_registries: Vec<str> = []
+    pub label_schema: Vec<rules.Label> = []
+    pub strict_labels: Option<bool> = .None
+    pub disable_ignore_pragma: Option<bool> = .None
+    pub failure_threshold: Option<rules.Severity> = .None
+}
+
+pub fn Config.default() -> Config { Config {} }
+
+/// These settings and then `later`: single values are replaced and lists added to.
+pub fn Partial.then(p: Partial, later: Partial) -> Partial {
+    Partial {
+        no_fail: latest(p.no_fail, later.no_fail),
+        no_color: latest(p.no_color, later.no_color),
+        verbose: latest(p.verbose, later.verbose),
+        formats: joined(p.formats, later.formats),
+        error_rules: joined(p.error_rules, later.error_rules),
+        warning_rules: joined(p.warning_rules, later.warning_rules),
+        info_rules: joined(p.info_rules, later.info_rules),
+        style_rules: joined(p.style_rules, later.style_rules),
+        ignore_rules: joined(p.ignore_rules, later.ignore_rules),
+        allowed_registries: sorted(joined(p.allowed_registries, later.allowed_registries)),
+        label_schema: merged(p.label_schema, later.label_schema),
+        strict_labels: latest(p.strict_labels, later.strict_labels),
+        disable_ignore_pragma: latest(p.disable_ignore_pragma, later.disable_ignore_pragma),
+        failure_threshold: latest(p.failure_threshold, later.failure_threshold),
+    }
+}
+
+pub fn Config.with(c: Config, p: Partial) -> Config {
+    let formats: Vec<report.Format> = []
+    for f in joined(c.formats, p.formats) {
+        if !formats.contains(f) { formats.push(f) }
+    }
+    Config {
+        no_fail: p.no_fail ?? c.no_fail,
+        no_color: p.no_color ?? c.no_color,
+        verbose: p.verbose ?? c.verbose,
+        formats,
+        error_rules: joined(c.error_rules, p.error_rules),
+        warning_rules: joined(c.warning_rules, p.warning_rules),
+        info_rules: joined(c.info_rules, p.info_rules),
+        style_rules: joined(c.style_rules, p.style_rules),
+        ignore_rules: joined(c.ignore_rules, p.ignore_rules),
+        allowed_registries: sorted(joined(c.allowed_registries, p.allowed_registries)),
+        label_schema: merged(c.label_schema, p.label_schema),
+        strict_labels: p.strict_labels ?? c.strict_labels,
+        disable_ignore_pragma: p.disable_ignore_pragma ?? c.disable_ignore_pragma,
+        failure_threshold: p.failure_threshold ?? c.failure_threshold,
+    }
+}
+
+/// What the rules need of the configuration.
+pub fn Config.rule_settings(c: Config) -> rules.Settings {
+    rules.Settings {
+        allowed_registries: c.allowed_registries.clone(),
+        label_schema: c.label_schema.clone(),
+        strict_labels: c.strict_labels,
+        disable_ignore_pragma: c.disable_ignore_pragma,
+    }
+}
+
+priv fn latest<T: std.Clone>(first: Option<T>, second: Option<T>) -> Option<T> {
+    if second is .Some(_) { second.clone() } else { first.clone() }
+}
+
+priv fn joined<T: std.Clone>(first: Vec<T>, second: Vec<T>) -> Vec<T> {
+    let out = first.clone()
+    out.append_cloned(second)
+    out
+}
+
+/// A set, as a sorted list.
+pub fn sorted(names: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for name in names {
+        if !out.contains(name) { out.push(name.clone()) }
+    }
+    out.sort()
+    out
+}
+
+/// Both schemas. When both have a label, the first counts.
+pub fn merged(first: Vec<rules.Label>, second: Vec<rules.Label>) -> Vec<rules.Label> {
+    let out: Vec<rules.Label> = []
+    for labels in [first.clone(), second.clone()] {
+        for label in labels {
+            if !out.any({ l => l.name == label.name }) { out.push(label.clone()) }
+        }
+    }
+    out.sort_by { a, b => a.name.cmp(b.name) }
+    out
+}
+
+/// A list of labels as a schema. When a label comes up twice, the last counts.
+pub fn schema_of(labels: Vec<rules.Label>) -> Vec<rules.Label> {
+    let backwards: Vec<rules.Label> = []
+    for i in 0..labels.len() { backwards.push(labels[labels.len() - 1 - i].clone()) }
+    merged(backwards, [])
+}
+
+pub fn severity_of(name: str) -> Option<rules.Severity> {
+    match name {
+        "error" => .Some(.Error)
+        "warning" => .Some(.Warning)
+        "info" => .Some(.Info)
+        "style" => .Some(.Style)
+        "ignore" | "none" => .Some(.Ignore)
+        _ => .None
+    }
+}
+
+pub fn label_type_of(name: str) -> Option<rules.LabelType> {
+    match name {
+        "email" => .Some(.Email)
+        "hash" => .Some(.Hash)
+        "text" | "" => .Some(.Text)
+        "rfc3339" => .Some(.Rfc3339)
+        "semver" => .Some(.Semver)
+        "spdx" => .Some(.Spdx)
+        "url" => .Some(.Url)
+        _ => .None
+    }
+}
+
+/// Reads `name:type`. Without a type it's text.
+pub fn label_of(text: str) -> Option<rules.Label> {
+    let parts = text.splitn(":", 2)
+    let kind = label_type_of(if parts.len() == 2 { parts[1] } else { "" })?
+    .Some(rules.Label { name: parts[0].clone(), kind })
+}
+
+/// The configuration for people, as `--verbose` shows it.
+pub fn Config.describe(c: Config) -> str {
+    let out = "Configuration:\n  no fail: ${yes_no(c.no_fail)}\n  no color: ${yes_no(c.no_color)}\n"
+    out.push(listed("output format", [f.name() for f in c.formats]))
+    out.push("  failure threshold: ${c.failure_threshold.name()}\n")
+    out.push(listed("override error", [shown(r) for r in c.error_rules]))
+    out.push(listed("override warning", [shown(r) for r in c.warning_rules]))
+    out.push(listed("override info", [shown(r) for r in c.info_rules]))
+    out.push(listed("override style", [shown(r) for r in c.style_rules]))
+    out.push(listed("override ignore", [shown(r) for r in c.ignore_rules]))
+    out.push("  strict labels: ${yes_no(c.strict_labels)}\n")
+    out.push(listed("label schema", ["${l.name}: ${l.kind.name()}" for l in c.label_schema]))
+    out.push("  disable ignore pragma: ${yes_no(c.disable_ignore_pragma)}\n")
+    out.push(listed("allowed registries", ["- $r" for r in c.allowed_registries]))
+    out
+}
+
+/// A text in quotes, the way Haskell shows it.
+pub fn shown(text: str) -> str {
+    let out = "\""
+    let after_number = false
+    for c: u32 in text.chars() {
+        // `\&` ends a number that a digit follows.
+        if after_number && c >= '0' && c <= '9' { out.push("\\&") }
+        after_number = false
+        match c {
+            '"' => out.push("\\\"")
+            '\\' => out.push("\\\\")
+            '\n' => out.push("\\n")
+            '\r' => out.push("\\r")
+            '\t' => out.push("\\t")
+            _ => if c >= 32 && c < 127 {
+                std.text.push_scalar(mut out, c)
+            } else {
+                out.push("\\$c")
+                after_number = true
+            }
+        }
+    }
+    out.push("\"")
+    out
+}
+
+test "text is shown like in Haskell" { assert shown("a\"\\\né1b") == "\"a\\\"\\\\\\n\\233\\&1b\"" }
+
+priv fn yes_no(on: bool) -> str { if on { "True" } else { "False" } }
+
+priv fn listed(title: str, items: Vec<str>) -> str {
+    let out = "  $title:\n"
+    for item in items { out.push("    - $item\n") }
+    if items.is_empty() { out.push("    none\n") }
+    out
+}

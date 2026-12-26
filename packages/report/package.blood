@@ -1,0 +1,9 @@
+Package {
+    name: "report"
+    version: "0.1.0" // x-release-please-version
+    caps: []
+    deps: [
+        Dep { name: "dockerfile", source: .Workspace },
+        Dep { name: "rules", source: .Workspace },
+    ]
+}

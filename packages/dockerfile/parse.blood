@@ -1,0 +1,169 @@
+/// Parses a Dockerfile to its syntax tree the way language-docker 16.0.1 does.
+namespace dockerfile
+
+/// Decodes a file by its byte order mark, UTF-8 without one. Malformed input turns
+/// into replacement characters, and `\r\n` into `\n`.
+pub fn decode(bytes: [u8]) -> Vec<u32> {
+    let raw: Vec<u32> = []
+    if starts(bytes, [0xff, 0xfe, 0, 0]) {
+        utf32(bytes[4..], false, mut raw)
+    } else if starts(bytes, [0, 0, 0xfe, 0xff]) {
+        utf32(bytes[4..], true, mut raw)
+    } else if starts(bytes, [0xff, 0xfe]) {
+        utf16(bytes[2..], false, mut raw)
+    } else if starts(bytes, [0xfe, 0xff]) {
+        utf16(bytes[2..], true, mut raw)
+    } else {
+        raw = utf8(if starts(bytes, [0xef, 0xbb, 0xbf]) { bytes[3..] } else { bytes })
+    }
+    if std.bytes.find_byte(bytes, 0, bytes.len(), '\r') == bytes.len() { return raw }
+    let out = Vec.with_capacity<u32>(raw.len())
+    for i in 0..raw.len() {
+        if raw[i] == '\r' && i + 1 < raw.len() && raw[i + 1] == '\n' { continue }
+        out.push(raw[i])
+    }
+    out
+}
+
+const REPLACEMENT: u32 = 0xfffd
+
+priv fn starts(bytes: [u8], mark: [u8]) -> bool {
+    bytes.len() >= mark.len() && std.slice.eq(bytes[..mark.len()], mark)
+}
+
+// Like Haskell's `text` library, these skip a single byte after something invalid,
+// even when characters take two or four bytes, and write a replacement for it.
+
+priv fn is_scalar(c: u32) -> bool { c <= 0x10ffff && !(c >= 0xd800 && c <= 0xdfff) }
+
+/// The number in some bytes, or a number that's no character when there are too few.
+priv fn unit(bytes: [u8], at: u64, width: u64, big: bool) -> u32 {
+    if at + width > bytes.len() { return 0xffff_ffff }
+    let c: u32 = 0
+    for k in 0..width { c = (c << 8) | bytes[if big { at + k } else { at + width - 1 - k }].to_u32() }
+    c
+}
+
+priv fn utf32(bytes: [u8], big: bool, mut out: Vec<u32>) {
+    let i: u64 = 0
+    while i < bytes.len() {
+        let c = unit(bytes, i, 4, big)
+        let valid = is_scalar(c)
+        out.push(if valid { c } else { REPLACEMENT })
+        i += if valid { 4 } else { 1 }
+    }
+}
+
+priv fn utf16(bytes: [u8], big: bool, mut out: Vec<u32>) {
+    let i: u64 = 0
+    while i < bytes.len() {
+        let u = unit(bytes, i, 2, big)
+        let next = unit(bytes, i + 2, 2, big)
+        if is_scalar(u) {
+            out.push(u)
+            i += 2
+        } else if u >= 0xd800 && u < 0xdc00 && next >= 0xdc00 && next < 0xe000 {
+            out.push(0x10000 + ((u - 0xd800) << 10) + (next - 0xdc00))
+            i += 4
+        } else {
+            out.push(REPLACEMENT)
+            i += 1
+        }
+    }
+}
+
+priv fn utf8(bytes: [u8]) -> Vec<u32> {
+    // There are at most as many characters as bytes.
+    let out = Vec.filled<u32>(bytes.len(), 0)
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < bytes.len() {
+        // Nearly all text is ASCII, which is much faster to add in blocks.
+        if bytes.len() - i >= 32 && std.bytes.is_ascii(bytes[i..i + 32]) {
+            let from = bytes[i..i + 32]
+            let to = out.slice_mut(n, n + 32)
+            for k in 0..32 { to[k] = from[k].to_u32() }
+            i += 32
+            n += 32
+            continue
+        }
+        let first = bytes[i].to_u32()
+        let width: u64 = if first < 0x80 { 1 } else if first < 0xc2 { 0 } else if first < 0xe0 { 2 } else if first < 0xf0 { 3 } else { 4 }
+        // The bits of the first byte that belong to the character.
+        let c = if width < 2 { first } else { first & (0xff >> (width.to_u32() + 1)) }
+        let valid = width > 0 && i + width <= bytes.len()
+        if valid {
+            for k in 1..width {
+                let b = bytes[i + k].to_u32()
+                if b & 0xc0 != 0x80 { valid = false }
+                c = (c << 6) | (b & 0x3f)
+            }
+        }
+        // Too large, a surrogate, or longer than needed.
+        if !is_scalar(c) || (width == 3 && c < 0x800) || (width == 4 && c < 0x10000) || first > 0xf4 { valid = false }
+        out[n] = if valid { c } else { REPLACEMENT }
+        i += if valid { width } else { 1 }
+        n += 1
+    }
+    out.truncate(n)
+    out
+}
+
+/// The escape character a `# escape=` line sets. Only pragmas may come before it.
+priv fn find_escape(source: Vec<u32>) -> u32 {
+    let start: u64 = 0
+    while start < source.len() {
+        let end = start
+        while end < source.len() && source[end] != '\n' { end += 1 }
+        let p = Parser.new(source.slice(start, end), '\\')
+        white(mut p)
+        let line = comment_or_pragma(mut p)
+        if !p.at_end() { return '\\' }
+        match line {
+            .Some(.Escape(char)) => return char
+            .Some(.Syntax(_)) => start = end + 1
+            _ => return '\\'
+        }
+    }
+    '\\'
+}
+
+priv fn document(mut p: Parser) -> Option<Vec<Positioned>> {
+    white(mut p)
+    instructions(mut p)
+}
+
+/// Every instruction from here to the end.
+priv fn instructions(mut p: Parser) -> Option<Vec<Positioned>> {
+    let out = p.many { p =>
+        p.before = p.instruction
+        p.instruction = p.pos
+        let line = p.current_line()
+        let instruction = instruction(mut p)?
+        p.label("a new line followed by the next instruction") { p => p.either(end_of_line, { p => p.end() }) }?
+        .Some(Positioned { line, instruction })
+    }?
+    p.end()?
+    .Some(out)
+}
+
+/// Parses decoded text. `path` names the file in error messages.
+pub fn parse(move source: Vec<u32>, path: str) -> Result<Vec<Positioned>, ParseError> {
+    let esc = find_escape(source)
+    let p = Parser.new(move source, esc)
+    match move document(mut p) {
+        .Some(tree) => return .Ok(move tree)
+        .None => {}
+    }
+    // Only what was tried where it failed counts, and nothing before the last instruction
+    // that was read can be that.
+    let again = Parser.new(std.mem.take(mut p.source), esc)
+    again.explain = true
+    if p.before > 0 {
+        again.pos = p.before
+        let _ = instructions(mut again)
+    } else {
+        let _ = document(mut again)
+    }
+    .Err(explain_failure(again, path))
+}

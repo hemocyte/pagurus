@@ -1,0 +1,41 @@
+// Converted by scripts/port-tests from ParseHealthcheckSpec.hs of language-docker. Don't edit.
+namespace dockerfile
+
+test "Healthcheck: parse healthcheck with interval" {
+    check_ast("HEALTHCHECK --interval=5m \\\nCMD curl -f http://localhost/", [.Healthcheck(.Check(Check { command: .Text("curl -f http://localhost/"), interval: .Some(300.0) }))])
+}
+
+test "Healthcheck: parse healthcheck with retries" {
+    check_ast("HEALTHCHECK --retries=10 CMD curl -f http://localhost/", [.Healthcheck(.Check(Check { command: .Text("curl -f http://localhost/"), retries: .Some(10) }))])
+}
+
+test "Healthcheck: parse healthcheck with timeout" {
+    check_ast("HEALTHCHECK --timeout=10s CMD curl -f http://localhost/", [.Healthcheck(.Check(Check { command: .Text("curl -f http://localhost/"), timeout: .Some(10.0) }))])
+}
+
+test "Healthcheck: parse healthcheck with start-period" {
+    check_ast("HEALTHCHECK --start-period=2m CMD curl -f http://localhost/", [.Healthcheck(.Check(Check { command: .Text("curl -f http://localhost/"), start_period: .Some(120.0) }))])
+}
+
+test "Healthcheck: parse healthcheck with start-interval" {
+    check_ast("HEALTHCHECK --start-interval=4m CMD curl -f http://localhost/", [.Healthcheck(.Check(Check { command: .Text("curl -f http://localhost/"), start_interval: .Some(240.0) }))])
+}
+
+test "Healthcheck: parse healthcheck with all flags" {
+    check_ast("HEALTHCHECK --start-period=2s --start-interval=10s --timeout=1m --retries=3 --interval=5s    CMD curl -f http://localhost/", [.Healthcheck(.Check(Check { command: .Text("curl -f http://localhost/"), interval: .Some(5.0), timeout: .Some(60.0), start_period: .Some(2.0), start_interval: .Some(10.0), retries: .Some(3) }))])
+}
+
+test "Healthcheck: parse healthcheck with no flags" {
+    check_ast("HEALTHCHECK CMD curl -f http://localhost/", [.Healthcheck(.Check(Check { command: .Text("curl -f http://localhost/") }))])
+}
+
+test "Healthcheck: fractional arguments to flags" {
+    check_ast(lines([
+        "HEALTHCHECK \\",
+        "  --interval=0.5s \\",
+        "  --timeout=0.1s \\",
+        "  --start-period=0.2s \\",
+        "  --start-interval=0.5s \\",
+        "  CMD curl -f http://localhost",
+    ]), [.Healthcheck(.Check(Check { command: .Text("curl -f http://localhost"), interval: .Some(0.5), timeout: .Some(0.10000000149), start_period: .Some(0.20000000298), start_interval: .Some(0.5) }))])
+}

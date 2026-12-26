@@ -1,0 +1,23 @@
+/// A development tool: shows how the shell parser reads scripts, so a script can
+/// compare that with `shellcheck`. It isn't part of a release.
+namespace probe
+
+/// Reads scripts separated by NUL bytes from standard input and prints one line for
+/// each: `ok`, `stopped OFFSET`, `invalid OFFSET` or `unsupported LIMIT`.
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let input = std.text.from_utf8_lossy(std.sys.Stdio.read_all_bytes(std.u64.MAX)?.view_of())
+        let out = ""
+        for script in input.split("\0") {
+            out.push(match shell.parse(script) {
+                .Script(tree) => match tree.stopped_at {
+                    .Some(at) => "stopped $at\n"
+                    .None => "ok\n"
+                }
+                .Invalid(at) => "invalid $at\n"
+                .Unsupported(limit) => "unsupported $limit\n"
+            })
+        }
+        std.sys.Stdio.write_out(out)?
+    }
+}
