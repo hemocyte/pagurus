@@ -1,6 +1,6 @@
 Package {
     name: "probe"
-    version: "0.1.0" // x-release-please-version
+    version: "0.1.1" // x-release-please-version
     entry: "probe.main"
     caps: [.Stdio]
     deps: [Dep { name: "shell", source: .Git { url: "https://github.com/mschieller/limulus.git", tag: "v0.1.1", path: "packages/shell" } }]

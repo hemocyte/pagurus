@@ -40,7 +40,7 @@ silicon and macOS 15 or newer. Set `platform` to `linux-x64`, `linux-arm64` or `
 <!-- x-release-please-start-version -->
 
 ```sh
-version=0.1.0
+version=0.1.1
 platform=linux-x64
 curl -fLO "https://github.com/mschieller/hemolint/releases/download/v$version/hemolint-$version-$platform.tar.gz"
 curl -fLO "https://github.com/mschieller/hemolint/releases/download/v$version/SHA256SUMS"
