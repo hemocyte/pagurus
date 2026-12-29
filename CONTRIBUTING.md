@@ -1,16 +1,16 @@
 # Contributing
 
-Hemolint does what hadolint 2.17.0 does, byte for byte. So a rule that hadolint doesn't have, or a better
+Pagurus does what hadolint 2.17.0 does, byte for byte. So a rule that hadolint doesn't have, or a better
 message, belongs in [hadolint](https://github.com/hadolint/hadolint) first. These help most here:
 
 - a Dockerfile or command line for which the two differ, in
-  [an issue](https://github.com/mschieller/hemolint/issues/new?template=differs.yml)
+  [an issue](https://github.com/hemocyte/pagurus/issues/new?template=differs.yml)
 - a fix for such a difference
 - less time or memory for the same output
 
-[Limulus](https://github.com/mschieller/limulus) finds the problems with an `SC` code. If `limulus` and
+[Limulus](https://github.com/hemocyte/limulus) finds the problems with an `SC` code. If `limulus` and
 `shellcheck` differ on the script alone, please report it
-[there](https://github.com/mschieller/limulus/issues/new?template=differs.yml). If they agree on it, or if you
+[there](https://github.com/hemocyte/limulus/issues/new?template=differs.yml). If they agree on it, or if you
 aren't sure, report it here.
 
 ## Set up
@@ -28,7 +28,7 @@ and later ones about one.
 
 ## Make a change
 
-1. Run `scripts/build` and try your change with `build/hemolint`.
+1. Run `scripts/build` and try your change with `build/pagurus`.
 2. Add a test beside the code. A difference from hadolint needs a Dockerfile that shows it.
 3. Run `scripts/check --quick`.
 4. Open a pull request. Its title becomes the commit message, so it has to be a
@@ -39,11 +39,11 @@ and later ones about one.
 CI runs the quick check on every platform. If you haven't contributed before, or aren't a collaborator, it
 waits for a maintainer to approve the run.
 
-If the comparison finds a difference, assume that Hemolint is wrong. Please don't weaken a test or widen
+If the comparison finds a difference, assume that Pagurus is wrong. Please don't weaken a test or widen
 [known-differences.toml](docs/known-differences.toml) to get past it. An entry there needs a cause in
 hadolint's source and evidence.
 
-Never build or run a Dockerfile from the corpus. They're other people's, and Hemolint only reads them.
+Never build or run a Dockerfile from the corpus. They're other people's, and Pagurus only reads them.
 
 ## Where things are
 
@@ -59,7 +59,7 @@ Dockerfile ─► dockerfile ─► rules ─► report ─► standard output o
 | [rules](packages/rules) | The `DL` rules, one file each with its tests beside it. [shellcheck.blood](packages/rules/shellcheck.blood) gives the scripts to Limulus. |
 | [report](packages/report) | The output formats, one file each. |
 | [config](packages/config) | The command line, environment variables, config files and completion. |
-| [hemolint](packages/hemolint) | The program. Only this package reads and writes files. |
+| [pagurus](packages/pagurus) | The program. Only this package reads and writes files. |
 | [probe](packages/probe) | A development tool for `scripts/compare-shell`. |
 
 - [docs/decisions.md](docs/decisions.md) has the reasons behind the design.
@@ -81,7 +81,7 @@ Dockerfile ─► dockerfile ─► rules ─► report ─► standard output o
 | `scripts/test-clone` | Builds a new clone with an empty Blood cache. It takes the last commit, so commit first. |
 | `scripts/compare` | Compares with hadolint on the corpus, `--held-out` also on the files that are set aside, `--mutate N` on random changes, `--cases` on command lines, config files and environments |
 | `scripts/compare-shell` | Whether Limulus's parser accepts the same scripts as ShellCheck |
-| `scripts/benchmark` | Speed and memory next to hadolint, `--against FILE` also next to another build of Hemolint |
+| `scripts/benchmark` | Speed and memory next to hadolint, `--against FILE` also next to another build of Pagurus |
 
 CI does the full check every night and for each release.
 
@@ -89,7 +89,7 @@ CI does the full check every night and for each release.
 
 Dependabot doesn't know Blood's packages, so this is done by hand:
 
-1. Read the [release notes](https://github.com/mschieller/limulus/releases), and look up which version of Blood the
+1. Read the [release notes](https://github.com/hemocyte/limulus/releases), and look up which version of Blood the
    new version needs. If it's another one, change that here too, as
    [docs/releasing.md](docs/releasing.md#dependencies-of-the-workflows) describes.
 2. Change the tag in [packages/rules/package.blood](packages/rules/package.blood) and

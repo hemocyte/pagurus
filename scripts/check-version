@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks that every file with the version of Hemolint has the same one, that all packages of Limulus come
+"""Checks that every file with the version of Pagurus has the same one, that all packages of Limulus come
 from one version, and that the docs name the right version of Blood.
 
     scripts/check-version          fails if they differ

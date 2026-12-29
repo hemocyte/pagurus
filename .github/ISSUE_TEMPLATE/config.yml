@@ -2,10 +2,10 @@ blank_issues_enabled: true
 contact_links:
   - name: A new rule, or a mistake that hadolint makes too
     url: https://github.com/hadolint/hadolint/issues
-    about: Hemolint follows hadolint, so that belongs there.
+    about: Pagurus follows hadolint, so that belongs there.
   - name: An SC finding that a script alone also shows
-    url: https://github.com/mschieller/limulus/issues/new?template=differs.yml
-    about: Limulus does the shell checks in Hemolint. If it differs from ShellCheck on the script itself, report it there.
+    url: https://github.com/hemocyte/limulus/issues/new?template=differs.yml
+    about: Limulus does the shell checks in Pagurus. If it differs from ShellCheck on the script itself, report it there.
   - name: A security problem
-    url: https://github.com/mschieller/hemolint/security/advisories/new
+    url: https://github.com/hemocyte/pagurus/security/advisories/new
     about: Please report it in private.

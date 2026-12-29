@@ -1,6 +1,6 @@
 # Versions and releases
 
-Hemolint has its own version, by [semantic versioning](https://semver.org). It says nothing about hadolint's
+Pagurus has its own version, by [semantic versioning](https://semver.org). It says nothing about hadolint's
 version, which the README has. Below 1.0, a breaking change raises the minor version, and so does a feature.
 
 ## Make a release

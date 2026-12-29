@@ -1,4 +1,4 @@
-namespace hemolint
+namespace pagurus
 
 priv fn check(text: str, settings: config.Partial) -> report.Checked needs { std.tasks.Tasks } {
     let all = config.Config.default().with(settings)

@@ -1,15 +1,15 @@
-"""The version of Hemolint, which several files have to state, and the one of Limulus.
+"""The version of Pagurus, which several files have to state, and the one of Limulus.
 release-please changes only the first."""
 import json, pathlib, re
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
-PROGRAM = ROOT / "packages/hemolint/main.blood"
+PROGRAM = ROOT / "packages/pagurus/main.blood"
 MANIFEST = ROOT / ".release-please-manifest.json"
 NUMBER = r"\d+\.\d+\.\d+"
 
 
 def current():
-    """What `hemolint --version` prints."""
+    """What `pagurus --version` prints."""
     return re.search(rf'const VERSION: str = "({NUMBER})"', PROGRAM.read_text())[1]
 
 

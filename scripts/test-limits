@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Runs Hemolint on Dockerfiles with extreme scripts and instructions, to show that it never crashes
+"""Runs Pagurus on Dockerfiles with extreme scripts and instructions, to show that it never crashes
 and always finishes. Checks each alone, and then all together, because threads have a stack of their own."""
 import os, pathlib, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-HEMOLINT = ROOT / "build/hemolint"
+PAGURUS = ROOT / "build/pagurus"
 MOST_SECONDS = 60
 # What opens each level, what's inside and what closes it.
 NESTED = {
@@ -47,7 +47,7 @@ def dockerfiles():
 def run(paths):
     start = time.monotonic()
     try:
-        done = subprocess.run([HEMOLINT, "--no-color", *paths], capture_output=True, env={"PATH": ""}, timeout=MOST_SECONDS)
+        done = subprocess.run([PAGURUS, "--no-color", *paths], capture_output=True, env={"PATH": ""}, timeout=MOST_SECONDS)
         problem = "" if done.returncode in (0, 1) and b"crash" not in done.stderr else f"status {done.returncode} {done.stderr[:200]!r}"
         return time.monotonic() - start, problem, done.stdout, done.stderr
     except subprocess.TimeoutExpired:
@@ -58,7 +58,7 @@ def main():
     if "--no-build" not in sys.argv:
         subprocess.run([ROOT / "scripts/build"], check=True, stdout=subprocess.DEVNULL)
     names, paths = [], []
-    with tempfile.TemporaryDirectory(prefix="hemolint-") as place:
+    with tempfile.TemporaryDirectory(prefix="pagurus-") as place:
         for i, (name, text) in enumerate(dockerfiles()):
             names.append(name)
             paths.append(pathlib.Path(place, str(i)))

@@ -15,10 +15,10 @@ Never push to `main`.
 
 ## Rules
 
-- hadolint 2.17.0 is right. If Hemolint differs, Hemolint is wrong until you've proved otherwise.
+- hadolint 2.17.0 is right. If Pagurus differs, Pagurus is wrong until you've proved otherwise.
 - Never weaken or skip a test, special-case an input, or widen `docs/known-differences.toml` just to pass.
 - Never build or run a Dockerfile from `.tools/corpus`, or a script in one.
-- Hemolint starts no other program. No package may have the capability `.Process`, and only `hemolint` reads and
+- Pagurus starts no other program. No package may have the capability `.Process`, and only `pagurus` reads and
   writes files.
 - A mistake in an `SC` finding may be one in Limulus. Fix it there and not with a special case here.
 - Run `scripts/check --quick` before you open a pull request, and give it a title that's a conventional

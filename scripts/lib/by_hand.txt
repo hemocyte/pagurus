@@ -1,6 +1,6 @@
 # Upstream tests that scripts/port-tests doesn't convert, one per line:
 #   spec | name of the test, or * for all | file with the port, or "not ported: reason"
-language-docker/Language/Docker/PrettyPrintSpec.hs | * | not ported: hadolint never prints a Dockerfile, so Hemolint has no pretty printer
+language-docker/Language/Docker/PrettyPrintSpec.hs | * | not ported: hadolint never prints a Dockerfile, so Pagurus has no pretty printer
 hadolint/Hadolint/Formatter/JUnitSpec.hs | * | packages/report/junit_tests.blood
 hadolint/Hadolint/Formatter/ParseErrorSpec.hs | * | packages/report/parse_error_tests.blood
 hadolint/Hadolint/ShellSpec.hs | * | packages/rules/command_tests.blood

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Compares the speed, memory and size of hadolint and Hemolint on the same Dockerfiles.
+"""Compares the speed, memory and size of hadolint and Pagurus on the same Dockerfiles.
 
     scripts/benchmark                   prints the table that's in the README
     scripts/benchmark --write           also puts it in the README, and the chart in docs/
-    scripts/benchmark --against FILE    also measures another build of Hemolint
+    scripts/benchmark --against FILE    also measures another build of Pagurus
 
 Use a computer that does nothing else. The programs take turns, and times are the median of
 several runs, and so is the most memory that they used. That takes GNU time in /usr/bin/time.
 The Dockerfiles come from corpus/dockerfiles.tsv, without the ones that are set aside. It fails if
 the programs don't find the same, but never because of the speed.
 
-Hemolint spreads the scripts of a Dockerfile over the processors, and hadolint only whole Dockerfiles.
+Pagurus spreads the scripts of a Dockerfile over the processors, and hadolint only whole Dockerfiles.
 So each case also runs on one processor.
 """
 import argparse, datetime, os, pathlib, platform, re, resource, statistics, subprocess, sys, time
@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "scripts/lib"))
 import versions
 
 HADOLINT = ROOT / ".tools/bin/hadolint"
-HEMOLINT = ROOT / "build/hemolint"
+PAGURUS = ROOT / "build/pagurus"
 PLACE = ROOT / ".tools/corpus/real"
 FLAGS = ["--no-color", "-f", "json"]
 # Nothing from the user's own configuration, and UTF-8 output.
@@ -105,7 +105,7 @@ def chart(panels, dark):
         most = max(value for _, value in bars)
         for name, value in bars:
             length = max(4, value / most * widest)
-            ours = name.startswith("Hemolint")
+            ours = name.startswith("Pagurus")
             weight = ' font-weight="600"' if ours else ""
             parts.append(f'<text x="{left - 12}" y="{y + 16}" text-anchor="end"{weight}>{name}</text>')
             parts.append(f'<path d="M{left} {y}h{length - 4:.1f}a4 4 0 0 1 4 4v{bar - 8}a4 4 0 0 1 -4 4h-{length - 4:.1f}z" fill="{new if ours else old}"/>')
@@ -129,7 +129,7 @@ def main():
         subprocess.run([ROOT / "scripts/build"], check=True, stdout=subprocess.DEVNULL)
     if os.getloadavg()[0] > 0.5:
         print("benchmark: this computer is busy, so the times may be too high", file=sys.stderr)
-    hemolint = {"Hemolint": HEMOLINT, **({"other Hemolint": options.against.resolve(strict=True)} if options.against else {})}
+    pagurus = {"Pagurus": PAGURUS, **({"other Pagurus": options.against.resolve(strict=True)} if options.against else {})}
     os.chdir(PLACE)
 
     held = set((ROOT / "corpus/held-out.txt").read_text().split())
@@ -141,11 +141,11 @@ def main():
     small, typical, most, many = names[len(names) // 20], names[len(names) // 2], max(names, key=scripts), names[::8]
 
     for files in [small], [typical], [most], many:
-        if len({answer(program, files) for program in (HADOLINT, *hemolint.values())}) != 1:
+        if len({answer(program, files) for program in (HADOLINT, *pagurus.values())}) != 1:
             sys.exit(f"benchmark: the programs don't give the same findings for {' '.join(files[:3])}")
 
     about = lambda what, files: f"{what}, {sum(map(lines, files)):,} line{'s' if sum(map(lines, files)) != 1 else ''} and {sum(map(scripts, files)):,} `RUN`"
-    every = lambda processors=ALL, name="": {f"{n}{name}": (p, processors) for n, p in (("hadolint", HADOLINT), *hemolint.items())}
+    every = lambda processors=ALL, name="": {f"{n}{name}": (p, processors) for n, p in (("hadolint", HADOLINT), *pagurus.items())}
     both = {**every(ONE, ", one processor"), **every(ALL, f", {len(ALL)} processors")}
     results = {
         about("A small Dockerfile", [small]): measure(every(), [small], 60),
@@ -163,31 +163,31 @@ def main():
                 continue
             _, _, how = name.partition(", ")
             base = found[f"hadolint, {how}" if how else "hadolint"]
-            build = "" if name.startswith("Hemolint") else " (other build)"
+            build = "" if name.startswith("Pagurus") else " (other build)"
             for key, label, unit, words in (("time", "Time", "ms", ("faster", "slower")), ("processor", "Processor time", "ms", ("less", "more")),
                                             ("memory", "Memory", "MiB", ("less", "more"))):
                 rows.append((title, f"{label}{f', {how}' if how else ''}{build}", number(base[key], unit), number(of[key], unit), compared(base[key], of[key], *words)))
                 title = ""
     title = "Size of the program"
-    for name, program in hemolint.items():
+    for name, program in pagurus.items():
         sizes = [p.stat().st_size / (1 << 20) for p in (HADOLINT, program)]
-        rows.append((title, "" if name == "Hemolint" else "(other build)", *(number(x, "MiB") for x in sizes), compared(*sizes, "smaller", "larger")))
+        rows.append((title, "" if name == "Pagurus" else "(other build)", *(number(x, "MiB") for x in sizes), compared(*sizes, "smaller", "larger")))
         title = ""
-    table = ["| Dockerfiles | | hadolint | Hemolint | Hemolint is |", "| --- | --- | ---: | ---: | ---: |", *("| " + " | ".join(row) + " |" for row in rows)]
+    table = ["| Dockerfiles | | hadolint | Pagurus | Pagurus is |", "| --- | --- | ---: | ---: | ---: |", *("| " + " | ".join(row) + " |" for row in rows)]
     table = [line.replace("|  |", "| |").replace("|  |", "| |") for line in table]
 
-    # Whether the cases above are typical, and where Hemolint gains the least.
+    # Whether the cases above are typical, and where Pagurus gains the least.
     middle = lambda program, name: statistics.median(run(program, [name], ONE)[0] for _ in range(3))
-    gains = sorted(middle(HADOLINT, name) / middle(HEMOLINT, name) for name in many[::2])
-    small_gain, typical_gain = (times(found["hadolint"]["time"] / found["Hemolint"]["time"]) for found in alone)
+    gains = sorted(middle(HADOLINT, name) / middle(PAGURUS, name) for name in many[::2])
+    small_gain, typical_gain = (times(found["hadolint"]["time"] / found["Pagurus"]["time"]) for found in alone)
     cpu, count, name = system()
     blood = re.search(r'toolchain: "(.*?)"', (ROOT / "workspace.blood").read_text())[1]
     after = [
-        f"The small and the typical Dockerfile have too little to do for more than one processor. On one, Hemolint is {small_gain} and {typical_gain} times as fast there.",
-        f"Checking {len(gains)} of the {len(many)} one by one, also on one processor, was {times(gains[0])} to {times(gains[-1])} times as fast with Hemolint, with a median of {times(statistics.median(gains))}.",
+        f"The small and the typical Dockerfile have too little to do for more than one processor. On one, Pagurus is {small_gain} and {typical_gain} times as fast there.",
+        f"Checking {len(gains)} of the {len(many)} one by one, also on one processor, was {times(gains[0])} to {times(gains[-1])} times as fast with Pagurus, with a median of {times(statistics.median(gains))}.",
         "",
         f"Measured on {datetime.date.today():%Y-%m-%d} on an {cpu} with {count} cores and {name}. hadolint is the official program of release 2.17.0,"
-        f" and Hemolint {versions.current()} was built with Blood {blood} in the same way as the released programs. Both ran with `{' '.join(FLAGS)}`.",
+        f" and Pagurus {versions.current()} was built with Blood {blood} in the same way as the released programs. Both ran with `{' '.join(FLAGS)}`.",
     ]
     print(*table, "", *after, sep="\n")
 

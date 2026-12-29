@@ -1,8 +1,8 @@
 # Blood issues
 
-Bugs and limits of Blood 0.0.23 found while writing Hemolint, each with an example and
+Bugs and limits of Blood 0.0.23 found while writing Pagurus, each with an example and
 the way around it. None of them have been reported to Blood. Limulus has
-[a list of its own](https://github.com/mschieller/limulus/blob/main/docs/blood-issues.md).
+[a list of its own](https://github.com/hemocyte/limulus/blob/main/docs/blood-issues.md).
 
 ## Bugs
 
@@ -73,7 +73,7 @@ These work as documented but needed a way around them.
 - **`Char.is_alphabetic` follows the `Alphabetic` property.** Haskell's `isAlpha` follows general
   categories, which leave out marks and some symbols. Limulus's package `unicode` has a table of those.
 - **`std.sys.Fs.write` replaces a file** instead of writing into it, so links and read-only files don't stay
-  what they are. [main.blood](../packages/hemolint/main.blood) opens the file and writes to it.
+  what they are. [main.blood](../packages/pagurus/main.blood) opens the file and writes to it.
 - **An open failure row can't be caught.** Code that takes a callback with `fails E` can pass a
   failure on but not handle it.
 - **`blood profile --sample` needs `perf`**, which many systems don't allow. `--alloc` works without.

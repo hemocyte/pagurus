@@ -2,7 +2,7 @@ Lock {
   deps: [
     LockedDep {
       name: "analysis"
-      url: "https://github.com/mschieller/limulus.git"
+      url: "https://github.com/hemocyte/limulus.git"
       version: "0.1.1"
       commit: "77741b6e1224e7248dc5955dc6be7c312e2c26f7"
       hash: "blake3:4b1592828abb1847ce76979e91872c07c6bee74fb55fee24df7b2b8064e861c2"
@@ -11,7 +11,7 @@ Lock {
     }
     LockedDep {
       name: "checks"
-      url: "https://github.com/mschieller/limulus.git"
+      url: "https://github.com/hemocyte/limulus.git"
       version: "0.1.1"
       commit: "77741b6e1224e7248dc5955dc6be7c312e2c26f7"
       hash: "blake3:2e91b5a6dff9f838fa5d3d48c779682d54e6b16b8eb2a6513f5f990f05448958"
@@ -20,7 +20,7 @@ Lock {
     }
     LockedDep {
       name: "limulus"
-      url: "https://github.com/mschieller/limulus.git"
+      url: "https://github.com/hemocyte/limulus.git"
       version: "0.1.1"
       ref: "refs/tags/v0.1.1"
       commit: "77741b6e1224e7248dc5955dc6be7c312e2c26f7"
@@ -30,7 +30,7 @@ Lock {
     }
     LockedDep {
       name: "posix_regex"
-      url: "https://github.com/mschieller/limulus.git"
+      url: "https://github.com/hemocyte/limulus.git"
       version: "0.1.1"
       commit: "77741b6e1224e7248dc5955dc6be7c312e2c26f7"
       hash: "blake3:c7c8147623bb5a0b6a53582eddbf1e2f60b1398b0c505218e9db9583ab1a382e"
@@ -38,7 +38,7 @@ Lock {
     }
     LockedDep {
       name: "shell"
-      url: "https://github.com/mschieller/limulus.git"
+      url: "https://github.com/hemocyte/limulus.git"
       version: "0.1.1"
       ref: "refs/tags/v0.1.1"
       commit: "77741b6e1224e7248dc5955dc6be7c312e2c26f7"
@@ -48,7 +48,7 @@ Lock {
     }
     LockedDep {
       name: "unicode"
-      url: "https://github.com/mschieller/limulus.git"
+      url: "https://github.com/hemocyte/limulus.git"
       version: "0.1.1"
       ref: "refs/tags/v0.1.1"
       commit: "77741b6e1224e7248dc5955dc6be7c312e2c26f7"
