@@ -20,9 +20,11 @@ Nothing can change in a release after it's published, and nobody can move or del
 ## When a job fails
 
 - **Before the tag exists**, fix the cause in a pull request. The next push to `main` tries again.
+- **When GitHub had no machine free**, which happens with macOS, wait. GitHub cancels the job after 15 minutes,
+  and [restart.yml](../.github/workflows/restart.yml) starts it again, up to five times. After that, do what
+  the next point says.
 - **After the tag exists, and the code is fine**, open the run and choose "Re-run failed jobs". This is right
-  when a download failed, or when GitHub cancelled a job after 15 minutes because it had no machine free, which
-  happens with macOS. "Re-run all jobs" works too. It finds the draft again and starts from the tag. GitHub
+  when a download failed. "Re-run all jobs" works too. It finds the draft again and starts from the tag. GitHub
   allows this for 30 days.
 - **After the tag exists, and the code is wrong**, delete the draft release and fix it in a pull request. The
   fix gets the next patch version, because the tag has to stay.

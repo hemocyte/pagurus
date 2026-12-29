@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Restarts the jobs of a run on GitHub that never started, because GitHub had no machine free.
+
+    scripts/restart-run ID                        restarts them, at most five times
+    scripts/restart-run ID --attempt 1 --dry-run  only says what it would do, also about an earlier attempt
+
+It does nothing if any job failed for another reason. The workflow restart.yml uses it.
+"""
+import argparse, json, os, subprocess, sys
+
+MOST_ATTEMPTS = 6  # The first one, and five restarts.
+NO_MACHINE = "The job was not acquired by Runner"
+# This one fails whenever another job does.
+SUMMARY = "CI passed"
+
+
+def gh(*args):
+    return subprocess.run(["gh", *args], check=True, stdout=subprocess.PIPE, text=True).stdout
+
+
+def decide(run, jobs, messages, newest):
+    """Whether to restart a run, and why. `messages` gives those of a job, and `newest` the last run for the same branch."""
+    if run["status"] != "completed":
+        return False, "it hasn't finished"
+    stopped = [j for j in jobs if j["conclusion"] not in ("success", "skipped", "neutral") and j["name"] != SUMMARY]
+    if not stopped:
+        return False, "no job stopped"
+    for job in stopped:
+        if not any(m.startswith(NO_MACHINE) for m in messages(job)):
+            return False, f"{job['name']!r} stopped for another reason"
+    if run["run_attempt"] >= MOST_ATTEMPTS:
+        return False, f"this was attempt {run['run_attempt']}, and GitHub still had no machine"
+    # Only the last run of a pull request counts, and an older one would cancel it.
+    if run["event"] == "pull_request" and newest() != run["id"]:
+        return False, "the pull request has a newer run"
+    return True, f"GitHub had no machine for {', '.join(j['name'] for j in stopped)}"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("id", type=int)
+    parser.add_argument("--attempt", type=int)
+    parser.add_argument("--dry-run", action="store_true")
+    options = parser.parse_args()
+    if options.attempt and not options.dry_run:
+        parser.error("--attempt is only for --dry-run, since GitHub restarts the last one")
+    repo = os.environ.get("GITHUB_REPOSITORY") or json.loads(gh("repo", "view", "--json", "nameWithOwner"))["nameWithOwner"]
+    place = f"repos/{repo}/actions/runs/{options.id}"
+    run = json.loads(gh("api", place))
+    if options.attempt:
+        run = json.loads(gh("api", f"{place}/attempts/{options.attempt}"))
+    pages = json.loads(gh("api", "--paginate", "--slurp", f"{place}/attempts/{run['run_attempt']}/jobs?per_page=100"))
+    jobs = [j for page in pages for j in page["jobs"]]
+
+    def messages(job):
+        return [a["message"] or "" for a in json.loads(gh("api", f"repos/{repo}/check-runs/{job['id']}/annotations"))]
+
+    def newest():
+        found = gh("api", "--method", "GET", f"repos/{repo}/actions/workflows/{run['workflow_id']}/runs", "-F", "per_page=1",
+                   "-f", "event=pull_request", "-f", f"branch={run['head_branch']}")
+        return json.loads(found)["workflow_runs"][0]["id"]
+
+    restart, why = decide(run, jobs, messages, newest)
+    print(f"{'restarting' if restart else 'leaving'} attempt {run['run_attempt']} of {run['name']} {run['id']}: {why}")
+    if restart and not options.dry_run:
+        gh("run", "rerun", str(run["id"]), "--failed", "--repo", repo)
+
+
+sys.exit(main())

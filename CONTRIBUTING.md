@@ -39,6 +39,8 @@ and later ones about one.
 CI runs the quick check on every platform. If you haven't contributed before, or aren't a collaborator, it
 waits for a maintainer to approve the run.
 
+If GitHub has no Mac free for 15 minutes, that check fails, and starts again by itself.
+
 If the comparison finds a difference, assume that Pagurus is wrong. Please don't weaken a test or widen
 [known-differences.toml](docs/known-differences.toml) to get past it. An entry there needs a cause in
 hadolint's source and evidence.
