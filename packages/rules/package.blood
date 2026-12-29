@@ -4,8 +4,8 @@ Package {
     caps: []
     deps: [
         Dep { name: "dockerfile", source: .Workspace },
-        Dep { name: "limulus", source: .Git { url: "https://github.com/hemocyte/limulus.git", tag: "v0.1.1", path: "packages/limulus" } },
-        Dep { name: "shell", source: .Git { url: "https://github.com/hemocyte/limulus.git", tag: "v0.1.1", path: "packages/shell" } },
-        Dep { name: "unicode", source: .Git { url: "https://github.com/hemocyte/limulus.git", tag: "v0.1.1", path: "packages/unicode" } },
+        Dep { name: "limulus", source: .Git { url: "https://github.com/hemocyte/limulus.git", tag: "v0.1.2", path: "packages/limulus" } },
+        Dep { name: "shell", source: .Git { url: "https://github.com/hemocyte/limulus.git", tag: "v0.1.2", path: "packages/shell" } },
+        Dep { name: "unicode", source: .Git { url: "https://github.com/hemocyte/limulus.git", tag: "v0.1.2", path: "packages/unicode" } },
     ]
 }
