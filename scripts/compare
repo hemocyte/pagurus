@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs hadolint and Hemolint on the same Dockerfiles and compares what they do.
+"""Runs hadolint and Pagurus on the same Dockerfiles and compares what they do.
 
     scripts/compare                    every Dockerfile in the corpus
     scripts/compare FILE...            only these
@@ -17,7 +17,7 @@ the JUnit format. Standard error has to mean the same.
 Differences that docs/known-differences.toml describes are counted apart. The rest are
 printed, and make the script fail.
 """
-import argparse, collections, difflib, hashlib, json, os, pathlib, platform, random, re, resource, subprocess, sys, tempfile
+import argparse, collections, difflib, hashlib, json, os, pathlib, platform, random, re, resource, subprocess, sys, tempfile, textwrap
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
 
@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT / "scripts/lib"))
 from mutations import mutate  # noqa: E402
 
 HADOLINT = ROOT / ".tools/bin/hadolint"
-HEMOLINT = ROOT / "build/hemolint"
+PAGURUS = ROOT / "build/pagurus"
 CORPUS = ROOT / ".tools/corpus"
 KNOWN = ROOT / "docs/known-differences.toml"
 # These two always make hadolint exit with 0, so they get a run of their own.
@@ -94,7 +94,7 @@ def without_time(data):
 def meaning(err):
     """What standard error tells the user, whichever program says it."""
     text = err.decode("utf-8", "replace")
-    text = re.sub(r"(?m)^(hadolint|hemolint): ", "", text)
+    text = re.sub(r"(?m)^(hadolint|pagurus): ", "", text)
     text = re.sub(r"\nHasCallStack backtrace:\n.*", "", text, flags=re.S)
     m = re.search(r"Error parsing your config file in +'(.*?)':", text)
     if m:
@@ -153,6 +153,16 @@ def known_differences():
     return tomllib.loads(KNOWN.read_text()).get("difference", [])
 
 
+def wrapped_again(text, width):
+    """The help of hadolint, with its descriptions wrapped as they'd be with the name of Pagurus in them."""
+    def again(found):
+        words = re.sub("(?i)hadolint", "Pagurus", " ".join(found[2].split()))
+        return found[1] + ("\n" + " " * 27).join(textwrap.wrap(words, width, break_long_words=False, break_on_hyphens=False))
+
+    # A description starts in column 28, after an option or on a line of its own.
+    return re.sub(r"(?m)^(  -.{23} | {27})(\S.*(?:\n {27}\S.*)*)", again, text)
+
+
 def allowed_by(entries, case, theirs, ours, found):
     """The id of the known difference that covers a case, if one does."""
     for entry in entries:
@@ -161,16 +171,18 @@ def allowed_by(entries, case, theirs, ours, found):
             continue
         text = lambda result, key: str(result.get(key, b"") if key == "exit" else result.get(key, b"").decode("utf-8", "replace"))
         checks = [re.search(p, text(theirs, k), re.S) for k, p in when.get("hadolint", {}).items()]
-        checks += [re.search(p, text(ours, k), re.S) for k, p in when.get("hemolint", {}).items()]
+        checks += [re.search(p, text(ours, k), re.S) for k, p in when.get("pagurus", {}).items()]
         if "apart_from" in when:
             # Without what matches, and with one name for both, standard output has to be the same.
             a, b = (re.sub(when["apart_from"], "", text(x, "stdout")) for x in (theirs, ours))
-            a, b = (list(filter(None, re.sub("(?i)hadolint|hemolint", "hadolint", x).split("\n"))) for x in (a, b))
+            if "wrap" in when:
+                a = wrapped_again(a, when["wrap"])
+            a, b = (list(filter(None, re.sub("(?i)hadolint|pagurus", "hadolint", x).split("\n"))) for x in (a, b))
             if "--bash-completion-index" in case.args:
                 a, b = sorted(a), sorted(b)
             checks.append(a == b)
         if when.get("fewer"):
-            # Hemolint reports nothing that hadolint doesn't, besides one kind of line.
+            # Pagurus reports nothing that hadolint doesn't, besides one kind of line.
             lines = {x for x in text(ours, "stdout").split("\n") if not ("besides" in when and re.search(when["besides"], x))}
             checks.append(lines <= set(text(theirs, "stdout").split("\n")))
         if "args" in when:
@@ -372,7 +384,7 @@ def main():
         held &= {c.name for c in cases}
 
     def compare(case):
-        theirs, ours = run(HADOLINT, case), run(HEMOLINT, case)
+        theirs, ours = run(HADOLINT, case), run(PAGURUS, case)
         found = differences(case, theirs, ours)
         return found, allowed_by(entries, case, theirs, ours, found) if found else None, ours
 

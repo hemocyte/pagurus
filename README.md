@@ -1,9 +1,13 @@
-# Hemolint
+# Pagurus
 
-Hemolint finds mistakes and bad practices in Dockerfiles, and in the shell scripts of their `RUN`
+Pagurus finds mistakes and bad practices in Dockerfiles, and in the shell scripts of their `RUN`
 instructions. It's a port of [hadolint](https://github.com/hadolint/hadolint) 2.17.0 to
 [Blood](https://blood-lang.org) that gives the same findings, in the same formats, with the same options. It
-takes a fraction of the time and memory. A `Dockerfile` such as this one
+takes a fraction of the time and memory.
+
+Pagurus is named after the hermit crab, which lives in a container and inspects it before moving in.
+
+A `Dockerfile` such as this one
 
 ```dockerfile
 FROM node
@@ -15,21 +19,21 @@ RUN npm install $PACKAGES
 gives these findings:
 
 ```console
-$ hemolint --no-color Dockerfile
+$ pagurus --no-color Dockerfile
 Dockerfile:1 DL3006 warning: Always tag the version of an image explicitly
 Dockerfile:2 DL3000 error: Use absolute WORKDIR
 Dockerfile:4 DL3016 warning: Pin versions in npm. Instead of `npm install <package>` use `npm install <package>@<version>`
 Dockerfile:4 SC2086 info: Double quote to prevent globbing and word splitting.
 ```
 
-Hemolint is one program that needs nothing else. The `SC` findings come from
-[Limulus](https://github.com/mschieller/limulus), a port of [ShellCheck](https://www.shellcheck.net), which is
+Pagurus is one program that needs nothing else. The `SC` findings come from
+[Limulus](https://github.com/hemocyte/limulus), a port of [ShellCheck](https://www.shellcheck.net), which is
 built in. If you use hadolint, your config files, `# hadolint` comments and `HADOLINT_` variables keep working.
 
 The rules, their messages and most of the design are the work of the contributors to hadolint and ShellCheck.
-Hemolint isn't an official project of either, so please
-[report problems with it here](https://github.com/mschieller/hemolint/issues) and not there. It's licensed
-under the GPL, version 3, like both. Blood is pre-alpha, so each version of Hemolint needs one exact version of
+Pagurus isn't an official project of either, so please
+[report problems with it here](https://github.com/hemocyte/pagurus/issues) and not there. It's licensed
+under the GPL, version 3, like both. Blood is pre-alpha, so each version of Pagurus needs one exact version of
 Blood if you build it yourself.
 
 ## Install
@@ -42,8 +46,8 @@ silicon and macOS 15 or newer. Set `platform` to `linux-x64`, `linux-arm64` or `
 ```sh
 version=0.1.1
 platform=linux-x64
-curl -fLO "https://github.com/mschieller/hemolint/releases/download/v$version/hemolint-$version-$platform.tar.gz"
-curl -fLO "https://github.com/mschieller/hemolint/releases/download/v$version/SHA256SUMS"
+curl -fLO "https://github.com/hemocyte/pagurus/releases/download/v$version/pagurus-$version-$platform.tar.gz"
+curl -fLO "https://github.com/hemocyte/pagurus/releases/download/v$version/SHA256SUMS"
 ```
 
 <!-- x-release-please-end -->
@@ -53,35 +57,35 @@ Check the download before you use it. The first command compares its SHA-256. Th
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS   # on a Mac: shasum -a 256 --check --ignore-missing SHA256SUMS
-gh attestation verify "hemolint-$version-$platform.tar.gz" --repo mschieller/hemolint
+gh attestation verify "pagurus-$version-$platform.tar.gz" --repo hemocyte/pagurus
 ```
 
 Then unpack it, and put the program in a directory that's in your `PATH`:
 
 ```sh
-tar -xzf "hemolint-$version-$platform.tar.gz"
+tar -xzf "pagurus-$version-$platform.tar.gz"
 mkdir -p ~/.local/bin
-install -m 755 "hemolint-$version-$platform/hemolint" ~/.local/bin/
+install -m 755 "pagurus-$version-$platform/pagurus" ~/.local/bin/
 ```
 
 The program for macOS isn't notarized. If you download it with a browser, macOS blocks it until you run
 `xattr -d com.apple.quarantine` on it.
 
 To build it yourself, install Blood 0.0.23 and `clang`, and run `scripts/build` in a clone of this repository.
-It writes `build/hemolint`.
+It writes `build/pagurus`.
 
 ## Use
 
 ```sh
-hemolint Dockerfile                                     # one file, or several
-hemolint - < Dockerfile                                 # standard input
-hemolint --ignore DL3008 --error DL3006 Dockerfile      # without DL3008, and with DL3006 as an error
-hemolint --failure-threshold error Dockerfile           # only errors make it fail
-hemolint --format json Dockerfile                       # for other programs
-hemolint -f sarif -o out.sarif -f tty -o - Dockerfile   # two formats at once
+pagurus Dockerfile                                     # one file, or several
+pagurus - < Dockerfile                                 # standard input
+pagurus --ignore DL3008 --error DL3006 Dockerfile      # without DL3008, and with DL3006 as an error
+pagurus --failure-threshold error Dockerfile           # only errors make it fail
+pagurus --format json Dockerfile                       # for other programs
+pagurus -f sarif -o out.sarif -f tty -o - Dockerfile   # two formats at once
 ```
 
-`hemolint --help` lists every option. The formats are `tty`, `json`, `checkstyle`, `codeclimate`,
+`pagurus --help` lists every option. The formats are `tty`, `json`, `checkstyle`, `codeclimate`,
 `gitlab_codeclimate`, `gnu`, `codacy`, `sonarqube`, `sarif` and `junit`.
 
 | Exit status | Meaning |
@@ -107,7 +111,7 @@ one in the middle names the shell that runs the scripts.
 
 ### Config file
 
-Hemolint uses the file that `--config` names, or the first of these that exists:
+Pagurus uses the file that `--config` names, or the first of these that exists:
 
 - `.hadolint.yaml` or `.hadolint.yml` in the working directory
 - `hadolint.yaml` or `hadolint.yml` in `$XDG_CONFIG_HOME`, or else in `~/.config`
@@ -150,15 +154,15 @@ together. That's also so for `--ignore`, although `--help` says otherwise, as in
 
 ## Speed
 
-Hemolint and hadolint 2.17.0 on the same Dockerfiles, with the same findings:
+Pagurus and hadolint 2.17.0 on the same Dockerfiles, with the same findings:
 
 <!-- benchmark -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
-  <img src="docs/speed-light.svg" width="720" alt="Time to check Dockerfiles. A typical Dockerfile, 47 lines and 7 RUN: hadolint 57.7 ms, Hemolint 2.21 ms. The Dockerfile with the most scripts, 164 lines and 66 RUN: hadolint with one processor 484 ms, Hemolint with one processor 12.2 ms, hadolint with 6 processors 525 ms, Hemolint with 6 processors 5.18 ms. 131 Dockerfiles, 8,867 lines and 516 RUN: hadolint with one processor 5.15 s, Hemolint with one processor 111 ms, hadolint with 6 processors 1.68 s, Hemolint with 6 processors 27.3 ms.">
+  <img src="docs/speed-light.svg" width="720" alt="Time to check Dockerfiles. A typical Dockerfile, 47 lines and 7 RUN: hadolint 57.7 ms, Pagurus 2.21 ms. The Dockerfile with the most scripts, 164 lines and 66 RUN: hadolint with one processor 484 ms, Pagurus with one processor 12.2 ms, hadolint with 6 processors 525 ms, Pagurus with 6 processors 5.18 ms. 131 Dockerfiles, 8,867 lines and 516 RUN: hadolint with one processor 5.15 s, Pagurus with one processor 111 ms, hadolint with 6 processors 1.68 s, Pagurus with 6 processors 27.3 ms.">
 </picture>
 
-| Dockerfiles | | hadolint | Hemolint | Hemolint is |
+| Dockerfiles | | hadolint | Pagurus | Pagurus is |
 | --- | --- | ---: | ---: | ---: |
 | A small Dockerfile, 1 line and 0 `RUN` | Time | 3.37 ms | 0.76 ms | 4.4x faster |
 | | Processor time | 4.58 ms | 0.68 ms | 6.8x less |
@@ -180,14 +184,14 @@ Hemolint and hadolint 2.17.0 on the same Dockerfiles, with the same findings:
 | | Memory, 6 processors | 63.8 MiB | 8.6 MiB | 7.4x less |
 | Size of the program | | 49.1 MiB | 3.8 MiB | 13x smaller |
 
-The small and the typical Dockerfile have too little to do for more than one processor. On one, Hemolint is 5.2 and 26 times as fast there.
-Checking 66 of the 131 one by one, also on one processor, was 5.0 to 35 times as fast with Hemolint, with a median of 23.
+The small and the typical Dockerfile have too little to do for more than one processor. On one, Pagurus is 5.2 and 26 times as fast there.
+Checking 66 of the 131 one by one, also on one processor, was 5.0 to 35 times as fast with Pagurus, with a median of 23.
 
-Measured on 2026-12-26 on an Intel Core i5-9500T with 6 cores and Ubuntu 26.04.1 LTS. hadolint is the official program of release 2.17.0, and Hemolint 0.1.1 was built with Blood 0.0.23 in the same way as the released programs. Both ran with `--no-color -f json`.
+Measured on 2026-12-26 on an Intel Core i5-9500T with 6 cores and Ubuntu 26.04.1 LTS. hadolint is the official program of release 2.17.0, and Pagurus 0.1.1 was built with Blood 0.0.23 in the same way as the released programs. Both ran with `--no-color -f json`.
 <!-- /benchmark -->
 
 Most of hadolint's time goes to the shell scripts, so a Dockerfile without any gains the least. hadolint spreads
-whole Dockerfiles over the processors, and Hemolint also the scripts inside one. That's why a single Dockerfile with
+whole Dockerfiles over the processors, and Pagurus also the scripts inside one. That's why a single Dockerfile with
 many scripts gains so much more with 6 processors. The rows for one processor show the difference without that.
 
 For a single Dockerfile, most of hadolint's memory is its own program file. How much of that file Linux keeps in
@@ -204,28 +208,28 @@ other words, but they mean the same. Before each release, a comparison covers 1,
 repositories, 1,156 from hadolint's own tests, thousands of random changes of those, and 1,528 command lines,
 config files and environments. It only allows these differences:
 
-- `--help`, `--version` and the scripts for completion name Hemolint, which has a version number of its own. The
+- `--help`, `--version` and the scripts for completion name Pagurus, which has a version number of its own. The
   reports still name hadolint, because other programs read that.
 - hadolint crashes on a few Dockerfiles, such as one with `WORKDIR a`, and on config files that aren't UTF-8.
-  Hemolint goes on.
+  Pagurus goes on.
 - The output is UTF-8 in every locale. hadolint stops at a character that the locale doesn't have.
 - The rules about commands skip a script that's nested very deeply, about 250 command substitutions inside each
-  other, and Hemolint says so. From about 310 there are no `SC` findings either, only an SC1072 that says why.
-- hadolint is a Haskell program and takes options such as `+RTS -s -RTS` for its runtime. Hemolint doesn't.
-- Without the variable `HOME`, Hemolint doesn't look for a config file in the home directory.
+  other, and Pagurus says so. From about 310 there are no `SC` findings either, only an SC1072 that says why.
+- hadolint is a Haskell program and takes options such as `+RTS -s -RTS` for its runtime. Pagurus doesn't.
+- Without the variable `HOME`, Pagurus doesn't look for a config file in the home directory.
 - It refuses a config file with half of a surrogate pair, such as `"\ud83d"`, and goes on without it.
 
 [docs/known-differences.toml](docs/known-differences.toml) has the cause and evidence for each. If you find
-another one, please [report it](https://github.com/mschieller/hemolint/issues/new?template=differs.yml).
+another one, please [report it](https://github.com/hemocyte/pagurus/issues/new?template=differs.yml).
 
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) explains how to build, test and change Hemolint. Please report security
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to build, test and change Pagurus. Please report security
 problems [in private](SECURITY.md).
 
 ## License and credits
 
-Hemolint is licensed under the [GNU GPL, version 3](LICENSE). It's a derivative work of these, which have the
+Pagurus is licensed under the [GNU GPL, version 3](LICENSE). It's a derivative work of these, which have the
 same license:
 
 - [hadolint](https://github.com/hadolint/hadolint) by Lukas Martinelli and contributors. The rules, their
@@ -233,7 +237,7 @@ same license:
 - [language-docker](https://github.com/hadolint/language-docker) by Lukas Martinelli, Pedro Tacla Yamada, José
   Lorenzo Rodríguez and contributors. The parser for Dockerfiles follows its grammar.
 - [ShellCheck](https://github.com/koalaman/shellcheck) by Vidar Holen and contributors. The shell checks come from
-  it, through [Limulus](https://github.com/mschieller/limulus).
+  it, through [Limulus](https://github.com/hemocyte/limulus).
 
 The released programs contain parts of Blood, and data from Unicode, under the licenses below. Blood prints numbers
 in a way that follows [Żmij](https://github.com/vitaut/zmij) by Victor Zverovich, which has the same license, and

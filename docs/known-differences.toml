@@ -1,4 +1,4 @@
-# Where Hemolint does something else than hadolint 2.17.0 on purpose. scripts/compare
+# Where Pagurus does something else than hadolint 2.17.0 on purpose. scripts/compare
 # reads this file: a difference is allowed when every pattern in `when` matches the
 # output of the program it's listed under. Anything else fails the comparison.
 
@@ -9,47 +9,48 @@ cause = """
 Rule DL3000 looks at the second character of the path without checking that there is one:
 `Char.isLetter (Text.index path 0) && (':' == Text.index path 1)` in
 src/Hadolint/Rule/DL3000.hs. A path of one letter, or of none after quotes are dropped,
-ends the program before it writes a report. Hemolint reports DL3000 for the relative path."""
+ends the program before it writes a report. Pagurus reports DL3000 for the relative path."""
 evidence = "`printf 'FROM scratch\\nWORKDIR a\\n' | hadolint -` prints `Index too large` with a call stack that ends in DL3000.hs:24, and exits with 1."
 when.hadolint = { exit = "^1$", stderr = 'Index too large.*src/Hadolint/Rule/DL3000\.hs' }
 
 [[difference]]
 id = "version"
-title = "`--version` names Hemolint"
-cause = "Hemolint has a version of its own. The README says which hadolint it matches."
+title = "`--version` names Pagurus"
+cause = "Pagurus has a version of its own. The README says which hadolint it matches."
 evidence = "`hadolint --version` prints `Haskell Dockerfile Linter 2.17.0`."
 when.only = ["stdout"]
 when.hadolint = { stdout = '^Haskell Dockerfile Linter 2\.17\.0\n$' }
-when.hemolint = { stdout = '^Hemolint \d+\.\d+\.\d+\n$' }
+when.pagurus = { stdout = '^Pagurus \d+\.\d+\.\d+\n$' }
 
 [[difference]]
 id = "help"
-title = "`--help` names Hemolint"
-cause = "It's the name of the program."
-evidence = "`diff <(hadolint --help) <(hemolint --help)` has only the names and the title."
+title = "`--help` names Pagurus"
+cause = "It's the name of the program. It's one letter shorter, so some lines break in another place."
+evidence = "`diff <(hadolint --help) <(pagurus --help)` has only the names, the title and those lines. The descriptions of hadolint, wrapped again with the other name, have to be the same."
 when.only = ["stdout"]
 when.hadolint = { stdout = '^hadolint - Dockerfile Linter written in Haskell\n' }
-when.hemolint = { stdout = '^hemolint - Dockerfile linter, a port of hadolint\n' }
+when.pagurus = { stdout = '^pagurus - Dockerfile linter, a port of hadolint\n' }
 when.apart_from = '\A.*\n'
+when.wrap = 53
 
 [[difference]]
 id = "completion-script"
-title = "Completion scripts are for `hemolint`"
+title = "Completion scripts are for `pagurus`"
 cause = "The scripts register themselves under the name of the program."
 evidence = "`hadolint --bash-completion-script x` prints `complete -o filenames -F _hadolint hadolint`. Apart from the name the scripts are the same."
 when.only = ["stdout"]
 when.args = '^--(bash|zsh|fish)-completion-script '
-when.hemolint = { stdout = 'hemolint' }
+when.pagurus = { stdout = 'pagurus' }
 when.apart_from = '(?!)'
 
 [[difference]]
 id = "completion-words"
-title = "Descriptions of completions name Hemolint"
+title = "Descriptions of completions name Pagurus"
 cause = "They are the same as in `--help`."
 evidence = "`hadolint --bash-completion-enriched --bash-completion-index 1 --bash-completion-word x --bash-completion-word -V` prints `Enables verbose logging of hadolint's...`."
 when.only = ["stdout"]
 when.args = '^--bash-completion-index .*--bash-completion-enriched'
-when.hemolint = { stdout = 'Hemolint' }
+when.pagurus = { stdout = 'Pagurus' }
 when.apart_from = '(?!)'
 
 [[difference]]
@@ -57,11 +58,11 @@ id = "config-bytes-crash"
 title = "hadolint crashes on a config file with invalid UTF-8"
 cause = """
 HsYAML calls `error` for a byte that isn't UTF-8, which ends hadolint. It treats every
-other mistake in a config file as a reason to go on without the file, and so does Hemolint
+other mistake in a config file as a reason to go on without the file, and so does Pagurus
 with this one."""
 evidence = "`printf 'no-fail: \\377' > c.yaml; hadolint -c c.yaml -v` ends with a call stack from Data/YAML/Token/Encoding.hs."
 when.hadolint = { exit = "^1$", stderr = 'HsYAML-0\.2\.1\.6-\w+:Data\.YAML\.Token\.Encoding' }
-when.hemolint = { stderr = "Error parsing your config file" }
+when.pagurus = { stderr = "Error parsing your config file" }
 
 [[difference]]
 id = "config-half-surrogate"
@@ -69,8 +70,8 @@ title = "A config file with half a surrogate pair as an escape is refused"
 cause = """
 `"\\ud83d"` alone is no character. Haskell can keep it in its text, but Blood's text can't, and
 Blood's `yaml` package refuses it."""
-evidence = "A config file with `a: \"\\ud83d\"` is read by hadolint. Hemolint says why it refuses it and goes on without it."
-when.hemolint = { stderr = 'Error parsing your config file.*invalid Unicode scalar value in escape' }
+evidence = "A config file with `a: \"\\ud83d\"` is read by hadolint. Pagurus says why it refuses it and goes on without it."
+when.pagurus = { stderr = 'Error parsing your config file.*invalid Unicode scalar value in escape' }
 
 [[difference]]
 id = "copy-target-crash"
@@ -78,7 +79,7 @@ title = "hadolint crashes on a COPY with several sources and an empty target"
 cause = """
 Rule DL3021 takes the last character of the target, `Text.last t` in
 src/Hadolint/Rule/DL3021.hs, which fails when nothing is left of it after quotes are
-dropped. Hemolint reports DL3021, because the target doesn't end with a slash."""
+dropped. Pagurus reports DL3021, because the target doesn't end with a slash."""
 evidence = "`printf 'FROM scratch\\nCOPY a b \"\"\\n' | hadolint -` ends with `Data.Text.last: empty input` and a call stack that names DL3021.hs:22."
 when.hadolint = { exit = "^1$", stderr = 'last: empty input.*src/Hadolint/Rule/DL3021\.hs' }
 
@@ -88,7 +89,7 @@ title = "hadolint crashes on FROM with two variables next to each other"
 cause = """
 Rule DL3006 compares the text around variables with the names of earlier stages. Between two
 adjacent variables that text is empty, and `Text.breakOn` in
-src/Hadolint/Rule/DL3006.hs refuses to look for nothing. Hemolint takes an empty text as
+src/Hadolint/Rule/DL3006.hs refuses to look for nothing. Pagurus takes an empty text as
 found."""
 evidence = "`printf 'FROM x:1 AS base-q\\nFROM base-${A}${B}-x\\n' | hadolint -` ends with `Data.Text.breakOn: empty input` and a call stack that names DL3006.hs:66."
 when.hadolint = { exit = "^1$", stderr = 'breakOn: empty input.*src/Hadolint/Rule/DL3006\.hs' }
@@ -96,10 +97,10 @@ when.hadolint = { exit = "^1$", stderr = 'breakOn: empty input.*src/Hadolint/Rul
 [[difference]]
 id = "locale"
 title = "Output is UTF-8 in every locale"
-cause = "Haskell writes in the encoding of the locale and stops at a character that isn't in it. Hemolint always writes UTF-8."
+cause = "Haskell writes in the encoding of the locale and stops at a character that isn't in it. Pagurus always writes UTF-8."
 evidence = "`printf 'FROM a\\nÜN x\\n' | LC_ALL=C hadolint -` ends with `<stdout>: commitBuffer: invalid argument (cannot encode character '\\220')` in the middle of the message."
 when.hadolint = { exit = "^1$", stderr = 'commitBuffer: invalid argument \(cannot encode character' }
-when.hemolint = { exit = "^1$", stderr = '^$' }
+when.pagurus = { exit = "^1$", stderr = '^$' }
 
 [[difference]]
 id = "runtime-options"
@@ -107,25 +108,25 @@ title = "`+RTS .. -RTS` has no meaning"
 cause = "These are options for the runtime of Haskell programs, which takes them out before hadolint sees them."
 evidence = "`hadolint +RTS -s -RTS Dockerfile` prints statistics of the garbage collector after the report."
 when.args = '^\+RTS '
-when.hemolint = { exit = "^1$", stderr = '^(hemolint: )?Invalid option' }
+when.pagurus = { exit = "^1$", stderr = '^(pagurus: )?Invalid option' }
 
 [[difference]]
 id = "no-home"
 title = "Without `HOME`, config files in the home directory aren't found"
-cause = "Haskell asks the system's database of users when `HOME` isn't set. Hemolint only looks in the environment."
+cause = "Haskell asks the system's database of users when `HOME` isn't set. Pagurus only looks in the environment."
 evidence = "`env -u HOME strace -f -e trace=stat hadolint Dockerfile` shows it look for `.hadolint.yaml` in the home directory of the user. No case in scripts/lib/cases.py shows it, because that needs a config file in the real home directory."
 when.hadolint = { stderr = 'Configuration file used' }
-when.hemolint = { stderr = 'No configuration was specified' }
+when.pagurus = { stderr = 'No configuration was specified' }
 
 [[difference]]
 id = "shell-limits"
 title = "Rules about commands skip a script that is nested very deeply"
 cause = """
 The shell parser stops at 500 levels, where a `$(` counts as two, and after 2 million steps and 50
-more for each character, so that no script can crash it or keep it busy. Hemolint says so on
+more for each character, so that no script can crash it or keep it busy. Pagurus says so on
 standard error. ShellCheck's checks go on until 620 levels, see `shell-limits-for-all`."""
-evidence = "`RUN` with 270 nested `$(..)` around `sudo ls` has DL3004 in hadolint. Hemolint prints `The shell script is nested too deeply`. Nothing in the corpus comes near it."
-when.hemolint = { stderr = '(?m)\d+ The shell script (is nested too deeply|takes too long to read)\.' }
+evidence = "`RUN` with 270 nested `$(..)` around `sudo ls` has DL3004 in hadolint. Pagurus prints `The shell script is nested too deeply`. Nothing in the corpus comes near it."
+when.pagurus = { stderr = '(?m)\d+ The shell script (is nested too deeply|takes too long to read)\.' }
 when.fewer = true
 
 [[difference]]
@@ -134,7 +135,7 @@ title = "A script that is nested even deeper isn't checked at all"
 cause = """
 Limulus, which does ShellCheck's checks, stops at 620 levels. It then reports only SC1072, which says
 so. hadolint has no limit, but needs gigabytes of memory for scripts nested a few thousand levels."""
-evidence = "`RUN` with 320 nested `$(..)` around `sudo ls` has DL3004 and SC2091 in hadolint. Hemolint reports `This is nested too deeply for Limulus, so it can't check the script`."
-when.hemolint = { stdout = 'SC1072', stderr = '(?m)\d+ The shell script (is nested too deeply|takes too long to read)\.' }
+evidence = "`RUN` with 320 nested `$(..)` around `sudo ls` has DL3004 and SC2091 in hadolint. Pagurus reports `This is nested too deeply for Limulus, so it can't check the script`."
+when.pagurus = { stdout = 'SC1072', stderr = '(?m)\d+ The shell script (is nested too deeply|takes too long to read)\.' }
 when.besides = 'SC1072 .*for Limulus'
 when.fewer = true

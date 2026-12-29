@@ -105,4 +105,4 @@ here: 1209 in all, 1171 ported and 38 not.
 | language-docker/Language/Docker/ParsePragmaSpec.hs | 20 | packages/dockerfile/parse_pragma_tests.blood |
 | language-docker/Language/Docker/ParseRunSpec.hs | 91 | packages/dockerfile/parse_run_tests.blood |
 | language-docker/Language/Docker/ParserSpec.hs | 55 | packages/dockerfile/parse_instructions_tests.blood |
-| language-docker/Language/Docker/PrettyPrintSpec.hs | 35 | not ported: hadolint never prints a Dockerfile, so Hemolint has no pretty printer |
+| language-docker/Language/Docker/PrettyPrintSpec.hs | 35 | not ported: hadolint never prints a Dockerfile, so Pagurus has no pretty printer |

@@ -25,7 +25,7 @@ jobs:
     name: Release pull request, tag and draft
     # The variable is there once the GitHub App is.
     if: >-
-      github.repository == 'mschieller/hemolint' && github.ref == 'refs/heads/main' &&
+      github.repository == 'hemocyte/pagurus' && github.ref == 'refs/heads/main' &&
       vars.RELEASE_APP_CLIENT_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -114,8 +114,8 @@ jobs:
         working-directory: dist
         run: |
           version=${TAG#v}
-          sha256sum "hemolint-$version-linux-x64.tar.gz" "hemolint-$version-linux-arm64.tar.gz" \
-            "hemolint-$version-macos-arm64.tar.gz" | tee SHA256SUMS
+          sha256sum "pagurus-$version-linux-x64.tar.gz" "pagurus-$version-linux-arm64.tar.gz" \
+            "pagurus-$version-macos-arm64.tar.gz" | tee SHA256SUMS
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: dist/SHA256SUMS

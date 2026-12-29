@@ -1,7 +1,7 @@
 Package {
-    name: "hemolint"
+    name: "pagurus"
     version: "0.1.1" // x-release-please-version
-    entry: "hemolint.main"
+    entry: "pagurus.main"
     caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
     deps: [
         Dep { name: "config", source: .Workspace },

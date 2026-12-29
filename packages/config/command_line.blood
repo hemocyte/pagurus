@@ -40,12 +40,12 @@ priv const FLAGS: [Flag; 19] = [
     Flag {
         long: "file-path-in-report",
         value: "FILEPATHINREPORT",
-        help: "The file path referenced in the generated report. This only applies for the 'checkstyle', 'codeclimate', 'sonarqube', 'junit' and 'gitlab_codeclimate' formats and is useful when running Hemolint with Docker to set the correct file path.",
+        help: "The file path referenced in the generated report. This only applies for the 'checkstyle', 'codeclimate', 'sonarqube', 'junit' and 'gitlab_codeclimate' formats and is useful when running Pagurus with Docker to set the correct file path.",
     },
     Flag { short: "o", long: "output", value: "OUTPUT", many: true, help: "Output destination file" },
     Flag { long: "no-fail", help: "Don't exit with a failure status code when any rule is violated" },
     Flag { long: "no-color", help: "Don't colorize output" },
-    Flag { short: "V", long: "verbose", help: "Enables verbose logging of Hemolint's output to stderr" },
+    Flag { short: "V", long: "verbose", help: "Enables verbose logging of Pagurus's output to stderr" },
     Flag {
         short: "f",
         long: "format",
@@ -74,7 +74,7 @@ priv const FLAGS: [Flag; 19] = [
         long: "require-label",
         value: "LABELSCHEMA (e.g. maintainer:text)",
         many: true,
-        help: "The option --require-label=label:format makes Hemolint check that the label `label` conforms to format requirement `format`",
+        help: "The option --require-label=label:format makes Pagurus check that the label `label` conforms to format requirement `format`",
     },
     Flag { long: "strict-labels", help: "Do not permit labels other than specified in `label-schema`" },
     Flag { long: "disable-ignore-pragma", help: "Disable inline ignore pragmas `# hadolint ignore=DLxxxx`" },
@@ -202,7 +202,7 @@ pub fn usage() -> str {
         parts.push("[$short--${flag.long}$value]")
         if flag.long == "config" { parts.push("[DOCKERFILE...]") }
     }
-    let out = "Usage: hemolint"
+    let out = "Usage: pagurus"
     let width = out.len()
     for part in parts {
         if width + 1 + part.len() > 79 {
@@ -216,7 +216,7 @@ pub fn usage() -> str {
 }
 
 pub fn help() -> str {
-    let out = "hemolint - Dockerfile linter, a port of hadolint\n\n${usage()}\n  Lint Dockerfile for errors and best practices\n\nAvailable options:\n"
+    let out = "pagurus - Dockerfile linter, a port of hadolint\n\n${usage()}\n  Lint Dockerfile for errors and best practices\n\nAvailable options:\n"
     for flag in FLAGS {
         let short = if flag.short.is_empty() { "" } else { "-${flag.short}," }
         let value = if flag.value.is_empty() { "" } else { " ${flag.value}" }

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Builds the program into build/hemolint, or where the first argument says. This is also what a
+# Builds the program into build/pagurus, or where the first argument says. This is also what a
 # release has. On Linux it's static, so it runs on any distribution and starts sooner. It
-# doesn't use AVX2 there, because that makes Hemolint no faster and older processors don't have it.
+# doesn't use AVX2 there, because that makes Pagurus no faster and older processors don't have it.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-out=${1:-build/hemolint}
+out=${1:-build/pagurus}
 PATH=$PATH:$HOME/.blood/bin
 work=$(mktemp -d)
 trap 'rm -r "$work"' EXIT
@@ -20,7 +20,7 @@ fi
 blood pkg fetch > /dev/null
 # The linker warns about `dlopen` in a static program. Blood only asks it whether a library is
 # loaded, so that's fine. The output only matters after a failure.
-if ! blood build packages/hemolint --release -o "$out" > "$work/log" 2>&1; then
+if ! blood build packages/pagurus --release -o "$out" > "$work/log" 2>&1; then
   cat "$work/log" >&2
   exit 1
 fi

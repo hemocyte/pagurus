@@ -41,7 +41,7 @@ pub fn about_bad_file(path: str, problem: str) -> str {
     "Error parsing your config file in '$path':\n$problem\n\n$ADVICE"
 }
 
-priv const ADVICE: str = "Hemolint goes on without it. A config file looks like this:\n\nignored:\n  - DL3000\n  - SC1099\noverride:\n  error:\n    - DL3008\ntrustedRegistries:\n  - docker.io\n  - my-company.com\n"
+priv const ADVICE: str = "Pagurus goes on without it. A config file looks like this:\n\nignored:\n  - DL3000\n  - SC1099\noverride:\n  error:\n    - DL3008\ntrustedRegistries:\n  - docker.io\n  - my-company.com\n"
 
 /// Reads the settings in a file, or says why it can't.
 pub fn from_yaml(bytes: [u8]) -> Result<Partial, str> {

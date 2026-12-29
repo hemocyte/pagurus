@@ -7,7 +7,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 if subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, check=True, capture_output=True).stdout:
     print("test-clone: this uses the last commit, without the changes since", file=sys.stderr)
-with tempfile.TemporaryDirectory(prefix="hemolint-clone-") as name:
+with tempfile.TemporaryDirectory(prefix="pagurus-clone-") as name:
     place = pathlib.Path(name)
     subprocess.run(["git", "clone", "--quiet", "--depth", "1", f"file://{ROOT}", place / "clone"], check=True)
     # Blood keeps what it downloads and builds in here.
@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix="hemolint-clone-") as name:
         sys.exit(f"test-clone: it doesn't build\n{built.stdout}")
     if not (place / "cache/blood").is_dir():
         sys.exit("test-clone: Blood used another cache, so this shows nothing")
-    done = subprocess.run([place / "clone/build/hemolint", "--no-color", "-"], env={"PATH": ""}, input="FROM debian:12\nRUN echo $x\n",
+    done = subprocess.run([place / "clone/build/pagurus", "--no-color", "-"], env={"PATH": ""}, input="FROM debian:12\nRUN echo $x\n",
                           capture_output=True, text=True)
 if (done.returncode, done.stdout) != (1, "-:2 SC2086 info: Double quote to prevent globbing and word splitting.\n"):
     sys.exit(f"test-clone: it printed\n{done.stdout}{done.stderr}")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Puts the program from scripts/build into the archive for a release, in dist/.
 
-It's named after the version and the platform, like hemolint-0.1.0-linux-x64.tar.gz, and holds the
+It's named after the version and the platform, like pagurus-0.1.0-linux-x64.tar.gz, and holds the
 program, the license and the README. The same program always gives the same archive.
 """
 import gzip, io, pathlib, platform, subprocess, sys, tarfile
@@ -10,7 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts/lib"))
 import versions
 
-HEMOLINT = ROOT / "build/hemolint"
+PAGURUS = ROOT / "build/pagurus"
 PLATFORMS = {("Linux", "x86_64"): "linux-x64", ("Linux", "aarch64"): "linux-arm64", ("Darwin", "arm64"): "macos-arm64"}
 
 
@@ -19,16 +19,16 @@ def main():
     if not here:
         sys.exit(f"package: there are no releases for {platform.system()} {platform.machine()}")
     version = versions.current()
-    says = subprocess.run([HEMOLINT, "--version"], capture_output=True, text=True, check=True).stdout
-    if says != f"Hemolint {version}\n":
-        sys.exit(f"package: build/hemolint isn't version {version}. Run scripts/build first.")
+    says = subprocess.run([PAGURUS, "--version"], capture_output=True, text=True, check=True).stdout
+    if says != f"Pagurus {version}\n":
+        sys.exit(f"package: build/pagurus isn't version {version}. Run scripts/build first.")
     if platform.system() == "Linux" and b"INTERP" in subprocess.run(
-            ["readelf", "--program-headers", "--wide", HEMOLINT], capture_output=True, check=True).stdout:
-        sys.exit("package: build/hemolint isn't static, so it wouldn't run on every Linux")
-    name = f"hemolint-{version}-{here}"
+            ["readelf", "--program-headers", "--wide", PAGURUS], capture_output=True, check=True).stdout:
+        sys.exit("package: build/pagurus isn't static, so it wouldn't run on every Linux")
+    name = f"pagurus-{version}-{here}"
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode="w", format=tarfile.USTAR_FORMAT) as archive:
-        for path, mode in ((HEMOLINT, 0o755), (ROOT / "LICENSE", 0o644), (ROOT / "README.md", 0o644)):
+        for path, mode in ((PAGURUS, 0o755), (ROOT / "LICENSE", 0o644), (ROOT / "README.md", 0o644)):
             entry = tarfile.TarInfo(f"{name}/{path.name}")
             entry.size, entry.mode = path.stat().st_size, mode
             with path.open("rb") as file:

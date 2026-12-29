@@ -1,6 +1,6 @@
 # Decisions
 
-Choices made while porting, with the reason for each. Where Hemolint does something else than
+Choices made while porting, with the reason for each. Where Pagurus does something else than
 hadolint, [known-differences.toml](known-differences.toml) has the details.
 
 ## What it's compared with
@@ -16,15 +16,15 @@ hadolint, [known-differences.toml](known-differences.toml) has the details.
 ## Behaviour
 
 - **Order of findings.** hadolint sorts findings by line with `unstableSort` from `containers`,
-  so the order within a line depends on the shape of a finger tree. Hemolint follows that
+  so the order within a line depends on the shape of a finger tree. Pagurus follows that
   algorithm instead of using a stable sort, because the order is part of every report.
 - **One `SC` finding for each `RUN`.** hadolint collects ShellCheck's findings in a way that
-  keeps only the last for each instruction. Hemolint does the same.
+  keeps only the last for each instruction. Pagurus does the same.
 - **Error messages from the parser** are megaparsec's, with its lists of what it expected. The
   Dockerfile parser is written as the same grammar, so that the messages come out the same.
 - **Reports name hadolint.** Formats such as SARIF and Checkstyle have the name and version of the
-  tool in them. Other programs read those, so Hemolint writes hadolint's.
-- **`--version` and `--help` name Hemolint.** `--version` prints only its own version, because a program that
+  tool in them. Other programs read those, so Pagurus writes hadolint's.
+- **`--version` and `--help` name Pagurus.** `--version` prints only its own version, because a program that
   prints three of them leaves the reader to guess which one is meant.
 - **`--help` says that `--ignore` replaces the list in the config file**, because hadolint's does. Both
   add to it.
@@ -35,22 +35,22 @@ hadolint, [known-differences.toml](known-differences.toml) has the details.
   Rules about commands skip such a script. Limulus has a limit too, which is a bit higher.
 - **Output is always UTF-8.** hadolint follows the locale and fails on characters that it
   can't write.
-- **Without `HOME`**, Hemolint doesn't look for a config file in the home directory. hadolint
+- **Without `HOME`**, Pagurus doesn't look for a config file in the home directory. hadolint
   looks up the user in the system's database first.
 - **Options of the Haskell runtime**, `+RTS .. -RTS`, are arguments like any other.
 
 ## Code
 
-- **One program.** Hemolint once started the program `shellcheck` for every script. Checking them in the same
+- **One program.** Pagurus once started the program `shellcheck` for every script. Checking them in the same
   process takes a fraction of the time, and there's nothing else to install and no version to get wrong.
   No package has the capability `.Process`, so Blood refuses code that would start a program.
 - **The shell checks come from Limulus**, as a dependency at a tag and not as a copy. Fixes to a check then belong
   in one place. `rules` calls it directly, without a service between them, because there's no second way to
   check a script.
-- **Hemolint uses Limulus's shell parser too**, for the rules about commands. A script that ShellCheck refuses
+- **Pagurus uses Limulus's shell parser too**, for the rules about commands. A script that ShellCheck refuses
   has no commands for the rules either, so both have to accept the same scripts. `scripts/compare-shell` checks
   that for the way in which `rules` uses the parser.
-- **Packages.** `dockerfile`, `rules`, `report`, `config` and `hemolint`, plus `probe`, a development tool.
+- **Packages.** `dockerfile`, `rules`, `report`, `config` and `pagurus`, plus `probe`, a development tool.
   Formats, config and the command line are apart, because a formatter doesn't need to know about config
   files.
 - **Speed.** What helped most, for changes that have to keep it:

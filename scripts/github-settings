@@ -115,7 +115,7 @@ def differences(want, have, at=""):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--apply", action="store_true")
-    parser.add_argument("--repo", default="mschieller/hemolint")
+    parser.add_argument("--repo", default="hemocyte/pagurus")
     options = parser.parse_args()
     repo = f"repos/{options.repo}"
     try:

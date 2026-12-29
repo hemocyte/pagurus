@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Checks what a comparison with hadolint can't show: that Hemolint is one program that needs nothing
+"""Checks what a comparison with hadolint can't show: that Pagurus is one program that needs nothing
 else, and that it works from any directory."""
 import os, pathlib, re, subprocess, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-HEMOLINT = ROOT / "build/hemolint"
+PAGURUS = ROOT / "build/pagurus"
 DOCKERFILE = "FROM debian:12\nRUN echo $FOO\n"
 failed = []
 
 
 def run(*args, cwd, stdin="", **env):
     """Runs it with nothing in `PATH`, so it couldn't find another program."""
-    done = subprocess.run([HEMOLINT, *args], cwd=cwd, env={"PATH": "", "HOME": str(cwd), "NO_COLOR": "1", **env}, input=stdin,
+    done = subprocess.run([PAGURUS, *args], cwd=cwd, env={"PATH": "", "HOME": str(cwd), "NO_COLOR": "1", **env}, input=stdin,
                           capture_output=True, text=True, timeout=60)
     return done.returncode, done.stdout, done.stderr
 
@@ -28,7 +28,7 @@ for package in sorted(ROOT.glob("packages/*/package.blood")):
     own = re.search(r"(?m)^    caps: \[(.*)\]$", package.read_text())
     expect(f"the rights of {package.parent.name}", own and own[1], lambda x: x is not None and ".Process" not in x)
 
-with tempfile.TemporaryDirectory(prefix="hemolint-") as name:
+with tempfile.TemporaryDirectory(prefix="pagurus-") as name:
     here = pathlib.Path(name).resolve()
     (here / "deep/er").mkdir(parents=True)
     file = here / "Dockerfile"

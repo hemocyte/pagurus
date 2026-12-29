@@ -1,5 +1,5 @@
-/// The `hemolint` program.
-namespace hemolint
+/// The `pagurus` program.
+namespace pagurus
 
 priv const VERSION: str = "0.1.1" // x-release-please-version
 
@@ -16,7 +16,7 @@ pub fn main() -> u8 {
         match try start() {
             .Ok(status) => status
             .Err(stop) => {
-                std.sys.Stdio.eprintln("hemolint: ${stop.message}")
+                std.sys.Stdio.eprintln("pagurus: ${stop.message}")
                 1
             }
         }
@@ -84,7 +84,7 @@ priv fn run(line: config.CommandLine) -> u8
     let settings = config.Config.default().with(config.from_environment().then(from_file).then(line.settings))
     if settings.verbose { std.sys.Stdio.eprintln(settings.describe().trim_end()) }
     if line.version {
-        say("Hemolint $VERSION\n")?
+        say("Pagurus $VERSION\n")?
         return 0
     }
     if line.files.is_empty() {
@@ -92,7 +92,7 @@ priv fn run(line: config.CommandLine) -> u8
         return 1
     }
     let results = lint_all(line.files, settings)?
-    for note in results.notes { std.sys.Stdio.eprintln("hemolint: $note") }
+    for note in results.notes { std.sys.Stdio.eprintln("pagurus: $note") }
     let options = report.Options {
         no_color: settings.no_color,
         path_in_report: line.file_path_in_report.clone(),

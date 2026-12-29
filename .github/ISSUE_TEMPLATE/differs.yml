@@ -1,12 +1,12 @@
 name: Differs from hadolint
-description: Hemolint and hadolint 2.17.0 don't give the same output or exit status
+description: Pagurus and hadolint 2.17.0 don't give the same output or exit status
 body:
   - type: markdown
     attributes:
       value: >-
-        Some differences are [on purpose](https://github.com/mschieller/hemolint#differences-from-hadolint).
+        Some differences are [on purpose](https://github.com/hemocyte/pagurus#differences-from-hadolint).
         Compare with hadolint 2.17.0, since other versions differ from it too. If you aren't sure whether an
-        `SC` finding belongs here or in [Limulus](https://github.com/mschieller/limulus), report it here.
+        `SC` finding belongs here or in [Limulus](https://github.com/hemocyte/limulus), report it here.
   - type: textarea
     id: dockerfile
     attributes:
@@ -20,7 +20,7 @@ body:
     attributes:
       label: Command
       description: The options matter, and so do a config file and HADOLINT_ variables.
-      placeholder: hemolint --ignore DL3008 Dockerfile
+      placeholder: pagurus --ignore DL3008 Dockerfile
     validations:
       required: true
   - type: textarea
@@ -29,9 +29,9 @@ body:
       label: Config file and variables, if you use any
       render: yaml
   - type: textarea
-    id: hemolint
+    id: pagurus
     attributes:
-      label: Output of Hemolint
+      label: Output of Pagurus
       render: text
     validations:
       required: true
@@ -46,7 +46,7 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: What `hemolint --version` and `hadolint --version` print, and your system.
+      description: What `pagurus --version` and `hadolint --version` print, and your system.
       render: text
     validations:
       required: true

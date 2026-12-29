@@ -5,7 +5,7 @@
 /// finger tree. Reports have to list them the same way, so this follows the
 /// algorithm of `containers` 0.7: a pairing heap built from a sequence made by
 /// appending one item at a time.
-namespace hemolint
+namespace pagurus
 
 /// All heaps over the items, each named by the item at its top. The children of an item
 /// are a linked list with the newest first.

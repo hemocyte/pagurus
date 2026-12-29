@@ -10,7 +10,7 @@
     ".": {
       "extra-files": [
         "README.md",
-        "packages/hemolint/main.blood",
+        "packages/pagurus/main.blood",
         { "type": "generic", "path": "packages/*/package.blood", "glob": true }
       ]
     }
