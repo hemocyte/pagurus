@@ -25,12 +25,13 @@ when.pagurus = { stdout = '^Pagurus \d+\.\d+\.\d+\n$' }
 [[difference]]
 id = "help"
 title = "`--help` names Pagurus"
-cause = "It's the name of the program."
-evidence = "`diff <(hadolint --help) <(pagurus --help)` has only the names and the title."
+cause = "It's the name of the program. It's one letter shorter, so some lines break in another place."
+evidence = "`diff <(hadolint --help) <(pagurus --help)` has only the names, the title and those lines. The descriptions of hadolint, wrapped again with the other name, have to be the same."
 when.only = ["stdout"]
 when.hadolint = { stdout = '^hadolint - Dockerfile Linter written in Haskell\n' }
 when.pagurus = { stdout = '^pagurus - Dockerfile linter, a port of hadolint\n' }
 when.apart_from = '\A.*\n'
+when.wrap = 53
 
 [[difference]]
 id = "completion-script"
