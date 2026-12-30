@@ -132,7 +132,21 @@ priv fn scalar_at(doc: yaml.Doc, id: yaml.NodeId, tag: str) -> Result<Value, str
     if !tag.is_empty() && !known.contains(tag) { return .Ok(.Unknown(tag.clone())) }
     if doc.is_null(id) { return .Ok(.Null) }
     if doc.as_bool(id) is .Some(on) { return .Ok(.Bool(on)) }
-    if doc.as_i64(id) is .Some(_) { return .Ok(.Int) }
+    if (tag.is_empty() || tag == "!!int") && is_int(text) { return .Ok(.Int) }
     if doc.as_f64(id) is .Some(_) { return .Ok(.Float) }
     if tag.is_empty() { .Ok(.Text(text)) } else { .Err("invalid $tag \"$text\"") }
+}
+
+/// Whether this is a whole number of any size. `yaml.Doc.as_i64` only takes one that fits in 64 bits.
+priv fn is_int(text: str) -> bool {
+    if text.starts_with("0x") { return only_has(text[2..], "0123456789abcdefABCDEF") }
+    if text.starts_with("0o") { return only_has(text[2..], "01234567") }
+    only_has(if text.starts_with("+") || text.starts_with("-") { text[1..] } else { text }, "0123456789")
+}
+
+priv fn only_has(text: str, digits: str) -> bool {
+    for c in std.bytes.of_str(text) {
+        if !std.bytes.of_str(digits).contains(c) { return false }
+    }
+    !text.is_empty()
 }

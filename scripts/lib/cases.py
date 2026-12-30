@@ -217,6 +217,10 @@ CONFIGS = [
     b"!!str no-fail: true\n", b"no-fail: !!bool true\n", b"no-fail: !!str true\n", b"no-fail: !!bool 'true'\n", b"no-fail: !!bool yes\n", b"no-fail: ! true\n",
     b"no-fail: !x true\n", b"no-fail: !<tag:yaml.org,2002:bool> true\n", b"ignored: !!seq [DL3008]\n", b"ignored: !!set [DL3008]\n", b"!!map {no-fail: true}\n",
     b"!x {no-fail: true}\n", b"ignored: [!!str 1]\n", b"ignored: [!!int 1]\n", b"ignored: [!!int a]\n", b"ignored: [!!null '']\n", b"ignored: [!!float 1]\n",
+    # A number that doesn't fit in 64 bits is a number too.
+    b"ignored: [99999999999999999999]\n", b"ignored: [-0xffffffffffffffffffff]\n", b"label-schema: {0xffffffffffffffffffff: text}\n",
+    b"x: !!int 99999999999999999999\nno-fail: true\n", b"x: !!int '-99999999999999999999'\nno-fail: true\n", b"x: !!int 0o7777777777777777777777777\nno-fail: true\n",
+    b"x: !!float 99999999999999999999\nno-fail: true\n", b"x: !!float 0xffffffffffffffffffff\nno-fail: true\n",
     b"no-fail: 'true\n", b"no-fail: \"true\\q\"\n", b"ignored: [DL3008\n", b"ignored: [DL3008,]\n", b"ignored: [,DL3008]\n", b"ignored: [DL3008,,DL3015]\n",
     b"ignored: {DL3008}\n", b"ignored:\n- DL3008\n", b"ignored:\n - DL3008\n - DL3015\n", b"ignored:\n - DL3008\n- DL3015\n", b"ignored:\n- DL3008\n - DL3015\n",
     b"ignored:\n- |\n  DL3008\n", b"ignored:\n- |-\n  DL3008\n", b"ignored:\n- >-\n  DL3008\n", b"ignored:\n- \"DL\\x33008\"\n", b"ignored:\n- DL3008 \n",
