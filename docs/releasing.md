@@ -17,6 +17,10 @@ version, which the README has. Below 1.0, a breaking change raises the minor ver
 
 Nothing can change in a release after it's published, and nobody can move or delete its tag.
 
+The builds test with thousands of Dockerfiles from GitHub. One job gets those from the cache that CI fills, and
+hands them to the builds, which check each SHA-256 again. The builds use no cache themselves, because another
+run could have put something else in it.
+
 ## When a job fails
 
 - **Before the tag exists**, fix the cause in a pull request. The next push to `main` tries again.
