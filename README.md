@@ -44,7 +44,7 @@ silicon and macOS 15 or newer. Set `platform` to `linux-x64`, `linux-arm64` or `
 <!-- x-release-please-start-version -->
 
 ```sh
-version=0.1.2
+version=0.1.3
 platform=linux-x64
 curl -fLO "https://github.com/hemocyte/pagurus/releases/download/v$version/pagurus-$version-$platform.tar.gz"
 curl -fLO "https://github.com/hemocyte/pagurus/releases/download/v$version/SHA256SUMS"

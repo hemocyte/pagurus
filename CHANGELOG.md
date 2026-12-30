@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/hemocyte/pagurus/compare/v0.1.2...v0.1.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* take whole numbers of any size in config files, and move to Blood 0.0.28 ([#9](https://github.com/hemocyte/pagurus/issues/9)) ([829e115](https://github.com/hemocyte/pagurus/commit/829e115c4a49f7b6fcfe573db7aae6312670a2c0))
+
 ## [0.1.2](https://github.com/hemocyte/pagurus/compare/v0.1.1...v0.1.2) (2026-12-29)
 
 
