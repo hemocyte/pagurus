@@ -9,7 +9,7 @@ You may push branches and open pull requests. Only the maintainer does these, al
 - approve workflow runs of outside contributors
 - merge pull requests, and turn on auto-merge
 - make tags and releases, and merge the pull request of a release
-- change the settings of the repository, unless they ask you to run `scripts/github-settings`
+- change the settings of the repository. They're in [hemocyte/.github](https://github.com/hemocyte/.github).
 
 Never push to `main`.
 

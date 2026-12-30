@@ -1,16 +1,15 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directories: ['/', '/.github/actions/*']
+    directory: /
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
+      # Our own actions don't need the wait.
+      exclude: ['hemocyte/*']
     commit-message:
       prefix: ci
     groups:
       actions:
         patterns: ['*']
-    ignore:
-      # Has to match the version of Blood in workspace.blood.
-      - dependency-name: anomalyco/blood*
