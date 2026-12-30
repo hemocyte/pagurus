@@ -45,8 +45,8 @@ every version number inside such a block, so the version of Blood has to be outs
 ## What it needs on GitHub
 
 The workflow uses a private GitHub App for the pull request, the tag and the draft. CI wouldn't start on a
-pull request from the workflow's own token. The environment `release` has the key of the App, and only `main`
-can use it. [hemocyte/.github](https://github.com/hemocyte/.github) has the settings of this repository, and
+pull request from the workflow's own token. There's no key, because the App trusts this workflow
+on `main`. [hemocyte/.github](https://github.com/hemocyte/.github) has the settings of this repository, and
 [explains the App](https://github.com/hemocyte/.github/blob/main/docs/releasing.md).
 
 ## Dependencies of the workflows
