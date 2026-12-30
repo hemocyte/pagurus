@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" width="128" alt="The logo of Pagurus, a hermit crab with a shipping container as its shell">
+
 # Pagurus
 
 Pagurus finds mistakes and bad practices in Dockerfiles, and in the shell scripts of their `RUN`
