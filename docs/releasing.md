@@ -45,25 +45,14 @@ every version number inside such a block, so the version of Blood has to be outs
 ## What it needs on GitHub
 
 The workflow uses a private GitHub App for the pull request, the tag and the draft. CI wouldn't start on a
-pull request from the workflow's own token. `scripts/github-settings` has all the other settings of the
-repository. It shows what differs, and changes that with `--apply`.
-
-The order matters:
-
-1. Run `scripts/github-settings --apply`. It makes the environment `release`, which only `main` can use.
-2. Make the App, with a private key and without a webhook. It needs the right to read and write contents,
-   issues and pull requests. Install it on this repository only.
-3. Set the variable `RELEASE_APP_ID` to the App ID: `gh variable set RELEASE_APP_ID --body ID`
-4. Give the environment the key: `gh secret set RELEASE_APP_PRIVATE_KEY --env release < FILE.pem`
-5. Run `scripts/github-settings --apply` again. Now it also lets the App make tags for releases. Without this,
-   the first release fails.
-6. Set the variable `RELEASE_APP_CLIENT_ID` to the Client ID, which switches the workflow on:
-   `gh variable set RELEASE_APP_CLIENT_ID --body ID`
-7. Start the workflow for the first time: `gh workflow run release.yml`
+pull request from the workflow's own token. The environment `release` has the key of the App, and only `main`
+can use it. [hemocyte/.github](https://github.com/hemocyte/.github) has the settings of this repository, and
+[explains the App](https://github.com/hemocyte/.github/blob/main/docs/releasing.md).
 
 ## Dependencies of the workflows
 
-Each action is pinned to a commit. Dependabot opens one pull request a week for newer ones. It leaves Blood's
-action alone, because that belongs to the version of Blood. To change Blood, change `workspace.blood`, the
-commits and the checksum in [action.yml](../.github/actions/setup/action.yml), and the version in the README
-and in CONTRIBUTING.md.
+Each action is pinned to a commit. Dependabot opens one pull request a week for newer ones. Some come from
+hemocyte/.github, which all repositories of Hemocyte share.
+
+To change Blood, change `workspace.blood`, and the version in the README and in CONTRIBUTING.md. The workflows
+install the version that `workspace.blood` names.

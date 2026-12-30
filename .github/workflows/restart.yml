@@ -1,19 +1,14 @@
 name: Restart
 
 # GitHub sometimes has no Mac free. It cancels a job that waited 15 minutes for one, which fails the
-# whole run. This starts such a job again. scripts/restart-run decides, and leaves real failures alone.
+# whole run. This starts such a job again, and leaves real failures alone.
 on:
-  # It runs the version of this file and the script on main, and nothing from the run it looks at.
+  # It runs the version of this file on main, and nothing from the run it looks at.
   workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [CI, Release]
     types: [completed]
 
 permissions: {}
-
-defaults:
-  run:
-    # Unlike the default, this fails when any command in a pipe does.
-    shell: bash
 
 concurrency:
   group: restart-${{ github.event.workflow_run.id }}
@@ -28,12 +23,5 @@ jobs:
     permissions:
       actions: write # to restart the jobs
       checks: read # to read why a job stopped
-      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: scripts/restart-run "$RUN"
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN: ${{ github.event.workflow_run.id }}
+      - uses: hemocyte/.github/actions/restart-run@cc2cb65e98fed5b21918f3de70d66fed0cfc5761 # main
