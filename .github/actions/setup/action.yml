@@ -8,7 +8,7 @@ runs:
   using: composite
   steps:
     - if: runner.os != 'Linux' || runner.arch != 'ARM64'
-      uses: anomalyco/blood/.github/actions/setup-blood@f3fc22cb0beab5bef698feaf274a7d472deb61af # v0.0.23
+      uses: anomalyco/blood/.github/actions/setup-blood@c3b7430d145ebedb7248e0b92a86780d14c8c211 # v0.0.28
       with:
         cache: ${{ inputs.cache }}
     # Blood's action doesn't support this platform, but its install script does. That checks the
@@ -16,8 +16,8 @@ runs:
     - if: runner.os == 'Linux' && runner.arch == 'ARM64'
       shell: bash
       env:
-        COMMIT: f3fc22cb0beab5bef698feaf274a7d472deb61af
-        SHA256: efcfc001edd1fe2ca77705a0efbed7b780ce7efc7516ed6d64ec13699e1c6fc3
+        COMMIT: c3b7430d145ebedb7248e0b92a86780d14c8c211
+        SHA256: 29e42b571c5a519500dd65a94a285d20ade25f9a953f78c935f139309b526251
       run: |
         version=$(sed -n 's/.*toolchain: "\(.*\)".*/\1/p' workspace.blood)
         curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/install.sh" \

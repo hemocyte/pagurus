@@ -194,7 +194,11 @@ priv fn write_file(path: str, bytes: [u8]) needs { std.sys.Fs } fails { std.sys.
     if written is .Err(error) { fail error }
 }
 
-priv fn problem_with(path: str, error: std.sys.IoError) -> Stop { Stop { message: "$path: ${error.kind.message()}" } }
+priv fn problem_with(path: str, error: std.sys.IoError) -> Stop {
+    // Haskell has one name for both kinds of missing permission.
+    let kind = if error.kind is .NotPermitted { std.sys.IoKind.Denied } else { error.kind }
+    Stop { message: "$path: ${kind.message()}" }
+}
 
 priv fn say(text: str) needs { std.sys.Stdio } fails { Stop } {
     match try std.sys.Stdio.write_out(std.bytes.of_str(text)) {

@@ -71,7 +71,7 @@ install -m 755 "pagurus-$version-$platform/pagurus" ~/.local/bin/
 The program for macOS isn't notarized. If you download it with a browser, macOS blocks it until you run
 `xattr -d com.apple.quarantine` on it.
 
-To build it yourself, install Blood 0.0.23 and `clang`, and run `scripts/build` in a clone of this repository.
+To build it yourself, install Blood 0.0.28 and `clang`, and run `scripts/build` in a clone of this repository.
 It writes `build/pagurus`.
 
 ## Use

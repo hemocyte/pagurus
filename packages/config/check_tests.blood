@@ -48,3 +48,30 @@ test "aliases that stand for a huge tree take no time" {
     check_file("${text}no-fail: true\n", Partial { no_fail: .Some(true) })
     check_file_refused("${text}ignored: *a29\n", "expected !!str instead of a list")
 }
+
+test "whole numbers of any size are integers" {
+    for number in [
+        "0", "007", "+1", "-1", "0xfF", "0o17", "9223372036854775808", "-9223372036854775809", "18446744073709551616",
+        "99999999999999999999", "+99999999999999999999", "-99999999999999999999", "0xffffffffffffffffffff",
+        "0o7777777777777777777777777",
+    ] {
+        for tag in ["", "!!int "] { check_file_refused("no-fail: $tag$number\n", "expected !!bool instead of !!int") }
+        check_file("x: !!int $number\nno-fail: true\n", Partial { no_fail: .Some(true) })
+    }
+}
+
+test "whole numbers with the tag for floats are floats unless they're hexadecimal or octal" {
+    for number in ["1", "-1", "99999999999999999999", "+99999999999999999999", "-99999999999999999999"] {
+        check_file_refused("no-fail: !!float $number\n", "expected !!bool instead of !!float")
+    }
+    for number in ["0x1", "0o7", "0xffffffffffffffffffff", "0o7777777777777777777777777"] {
+        check_file_refused("no-fail: !!float $number\n", "invalid !!float \"$number\"")
+    }
+}
+
+test "what only looks like a whole number is text" {
+    for text in ["+", "+-1", "1_000", "0x", "0xg", "0X1", "+0x1", "-0xffffffffffffffffffff", "0o", "0o8", "0O7", "-0o7"] {
+        check_file_refused("no-fail: $text\n", "expected !!bool instead of !!str")
+        check_file_refused("no-fail: !!int $text\n", "invalid !!int \"$text\"")
+    }
+}
