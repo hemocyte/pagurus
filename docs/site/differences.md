@@ -7,7 +7,7 @@ The output, the files and the exit status are the same, byte for byte. Error mes
 other words, but they mean the same.
 
 Before each release, a comparison covers 1,351 Dockerfiles from public repositories, 1,156 from hadolint's own
-tests, thousands of random changes of those, and 1,528 command lines, config files and environments. It only
+tests, thousands of random changes of those, and more than 1,500 command lines, config files and environments. It only
 allows these differences:
 
 - `--help`, `--version` and the scripts for completion name Pagurus, which has a version number of its own. The

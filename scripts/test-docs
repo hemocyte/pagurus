@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Compares the README and the pages in docs/site with what build/pagurus does: the options, formats, variables and
+settings that they list, their examples, and their numbers about the comparison with hadolint."""
+import json, os, pathlib, re, subprocess, sys, tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SNIPPETS = ROOT / ".tools/corpus/snippets"
+ENV = {"PATH": f"{ROOT / 'build'}:/usr/bin:/bin", "LC_ALL": "C.UTF-8"}
+failed = []
+
+
+def read(name):
+    return (ROOT / name).read_text()
+
+
+def page(name):
+    return read(f"docs/site/{name}")
+
+
+def same(name, documented, real):
+    """Both ways, so nothing is missing and nothing is left over."""
+    documented, real = set(documented), set(real)
+    if not real:
+        failed.append(name)
+        print(f"failed: {name}: found nothing in the program, so this script needs a change")
+    for what, some in ("only in the documentation", documented - real), ("only in the program", real - documented):
+        if some:
+            failed.append(name)
+            print(f"failed: {name}, {what}: {', '.join(sorted(map(str, some)))}")
+
+
+def expect(name, got, wanted):
+    if got != wanted:
+        failed.append(name)
+        print(f"failed: {name}\n  the documentation: {wanted!r}\n  the program:       {got!r}")
+
+
+def first_cells(text):
+    """The first cell of each line in the tables."""
+    return [line.split("|")[1] for line in text.splitlines() if line.startswith("| ") and not line.startswith("| ---")]
+
+
+def blocks(text, language):
+    """The code blocks of a language, without the indent that they have in a list or tab."""
+    found = re.findall(rf"(?ms)^( *)```{language}\b[^\n]*\n(.*?)^\1```$", text)
+    return [re.sub(rf"(?m)^{indent}", "", code) for indent, code in found]
+
+
+def run(here, *args, **env):
+    done = subprocess.run(["pagurus", *args], cwd=here, env={**ENV, "HOME": str(here), **env}, capture_output=True, text=True, timeout=60)
+    return done.returncode, done.stdout, done.stderr
+
+
+def codes(output):
+    return re.findall(r"^\S+:\d+ (\w+) ", output, re.M)
+
+
+def check_lists():
+    about = subprocess.run(["pagurus", "--help"], env=ENV, capture_output=True, text=True, check=True).stdout
+    options = page("options.md")
+
+    # `--help` leaves out the scripts for completion, as hadolint does.
+    scripts = [f"--{name}" for name in re.findall(r'"--(\w+-completion-script)"', read("packages/config/completion.blood"))]
+    real = [name for line in re.findall(r"(?m)^  (?=-)(\S+)", about) for name in line.split(",")]
+    same("the options", re.findall(r"(?<=`)--?[\w-]+", " ".join(first_cells(options))), real + scripts)
+
+    flat = " ".join(about.split())
+    formats = re.search(r"format for the results \[(.*?)\]", flat)[1].split(" | ")
+    same("the formats", re.findall(r"`(\w+)`", " ".join(first_cells(page("formats.md")))), formats)
+
+    levels = re.search(r"Accepted values: \[(.*?)\]", flat)[1].split(" | ")
+    same("the thresholds in options.md", re.findall(r"`(\w+)`", re.search(r"of this level or higher\. It's (.*?), and `info` by default", options)[1]), levels)
+    variables = page("environment-variables.md")
+    same("the thresholds in environment-variables.md", re.findall(r"`(\w+)`", re.search(r"`--failure-threshold` \| (.*) \|", variables)[1]), levels)
+
+    config = page("config-file.md")
+    same("the thresholds in config-file.md", re.findall(r"\w+", re.search(r"failure-threshold: warning +# (.*)", config)[1].replace(" or ", " ")), levels)
+    kinds = re.findall(r'"(\w+)"[^\n]*=> \.Some\(\.\w+\)', re.search(r"(?s)fn label_type_of.*?\n}", read("packages/config/config.blood"))[0])
+    same("the formats of labels in options.md", re.findall(r"`(\w+)`", re.search(r"The formats are (.*?)\. Repeat", options)[1]), kinds)
+    same("the formats of labels in config-file.md", re.findall(r"\w+", re.search(r"label-schema: +# (.*)", config)[1].replace(" or ", " ")), kinds)
+
+    names = re.findall(r'"(HADOLINT_\w+|NO_COLOR)"', read("packages/config/environment.blood"))
+    same("the variables", re.findall(r"`(\w+)`", " ".join(first_cells(variables))), names)
+    expect("the options beside the variables", set(re.findall(r"\| `(--[\w-]+)` \|", variables)) - set(real), set())
+
+    source = read("packages/config/file.blood")
+    example = blocks(config, "yaml")[0]
+    keys = re.findall(r"(?m)^([\w-]+):", example) + re.findall(r"(?m)^[^#\n]*# or (\w+):", example)
+    same("the settings", keys, re.findall(r'\bfile\.\w+\((?:doc, )?"([\w-]+)"\)', source))
+    inside = re.search(r"(?m)^override:\n((?:  .*\n)+)", example)[1]
+    same("the levels in `override`", re.findall(r"(?m)^  (\w+):", inside), re.findall(r'\boverrides\.\w+\(doc, "(\w+)"\)', source))
+
+
+def check_examples(here):
+    readme, index = read("README.md"), page("index.md")
+    dockerfile, shown = blocks(index, "dockerfile")[0], blocks(index, "console")[0]
+    expect("the example in the README and on the first page", (blocks(readme, "dockerfile")[0], blocks(readme, "console")[0]), (dockerfile, shown))
+    (here / "Dockerfile").write_text(dockerfile)
+    command, _, output = shown.partition("\n")
+    expect("the example on the first page", run(here, *command.split()[2:]), (1, output, ""))
+    finding = blocks(page("use.md"), "text")[0]
+    expect("the finding in use.md", finding in output, True)
+
+    # Without `jq`, because it isn't on every computer.
+    command, _, output = blocks(page("formats.md"), "console")[0].partition("\n")
+    expect("the command in formats.md", command, "$ pagurus --format json Dockerfile | jq '.[0]'")
+    expect("the JSON in formats.md", json.loads(run(here, "--format", "json", "Dockerfile")[1])[0], json.loads(output))
+
+    # The whole config file is right, and its settings do something.
+    (here / "example.yaml").write_text(blocks(page("config-file.md"), "yaml")[0])
+    status, _, problem = run(here, "-c", "example.yaml", "Dockerfile")
+    expect("the example in config-file.md", (status, problem), (1, ""))
+
+    example = blocks(page("in-a-dockerfile.md"), "dockerfile")[0]
+    (here / "comments").write_text(example)
+    hidden = set(re.findall(r"(?:DL|SC)\d+", example)) - {"DL3059"}  # There's no second `RUN` for that one.
+    expect("the comments in in-a-dockerfile.md", hidden & set(codes(run(here, "--no-color", "comments")[1])), set())
+    expect("the comments with --disable-ignore-pragma", hidden - set(codes(run(here, "--no-color", "--disable-ignore-pragma", "comments")[1])), set())
+
+    # Every other command line is one that Pagurus accepts.
+    (here / "services/web").mkdir(parents=True)
+    (here / "services/web/Dockerfile").write_text(dockerfile)
+    for file in sorted((ROOT / "docs/site").glob("*.md*")):
+        for line in "".join(blocks(file.read_text(), "sh")).splitlines():
+            if not line.startswith("pagurus "):
+                continue
+            (here / "home").mkdir(exist_ok=True)
+            for folder in re.findall(r"> ~/(\S+)/", line):
+                (here / "home" / folder).mkdir(parents=True, exist_ok=True)
+            done = subprocess.run(["bash", "-c", line], cwd=here, env={**ENV, "HOME": str(here / "home")}, capture_output=True, text=True, timeout=60)
+            expect(f"`{line}` in {file.name}", (done.returncode in (0, 1), done.stderr), (True, ""))
+
+
+def check_exit_status(here):
+    (here / "good").write_text("FROM debian:12\n")
+    (here / "broken").write_text("FROM\n")
+    for name, wanted, *args in (
+        ("a Dockerfile without findings", 0, "good"),
+        ("findings", 1, "Dockerfile"),
+        ("only findings below the threshold", 0, "--failure-threshold", "error", "--ignore", "DL3000", "Dockerfile"),
+        ("a file that isn't there", 1, "nowhere"),
+        ("a file that can't be parsed", 1, "broken"),
+        ("a wrong command line", 1, "--nonsense"),
+        ("--no-fail", 0, "--no-fail", "Dockerfile"),
+        ("the format codeclimate", 0, "--format", "codeclimate", "Dockerfile"),
+        ("the format codacy", 0, "--format", "codacy", "Dockerfile"),
+    ):
+        expect(f"the exit status for {name}", run(here, *args)[0], wanted)
+
+
+def check_numbers():
+    text = " ".join(page("differences.md").split())
+    real = len(read("corpus/dockerfiles.tsv").splitlines()) - 1
+    expect("the number of Dockerfiles in differences.md", f"{real:,} Dockerfiles from public repositories" in text, True)
+    if SNIPPETS.is_dir():
+        expect("the number of tests in differences.md", f"{len(list(SNIPPETS.iterdir())):,} from hadolint's own tests" in text, True)
+
+
+check_lists()
+check_numbers()
+with tempfile.TemporaryDirectory(prefix="pagurus-") as name:
+    check_examples(pathlib.Path(name))
+    check_exit_status(pathlib.Path(name))
+print(f"{len(failed)} parts of the documentation differ from the program" if failed else "the documentation says what the program does")
+sys.exit(1 if failed else 0)
