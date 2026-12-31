@@ -1,6 +1,6 @@
 ---
 title: Install
-description: How to download Pagurus for Linux or macOS, check the download, or build it yourself.
+description: How to download, check, update and remove Pagurus on Linux or macOS, or build it yourself.
 ---
 
 There are programs for Linux, which run on any distribution, and for Macs with Apple silicon and macOS 15 or
@@ -62,6 +62,20 @@ A workflow of the repository builds each released program, and signs a statement
 ```sh
 gh attestation verify "pagurus-$version-$platform.tar.gz" --repo hemocyte/pagurus
 ```
+
+## Update it
+
+Run the commands above again. They have the newest version, and replace the program. The
+[changelog](https://github.com/hemocyte/pagurus/blob/main/CHANGELOG.md) says what's new in it.
+
+## Remove it
+
+```sh
+rm ~/.local/bin/pagurus
+```
+
+Pagurus makes no files of its own. Your [config files](config-file.md) stay, and so do scripts for
+[completion](options.md#completion).
 
 ## Build it yourself
 

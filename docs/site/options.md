@@ -50,5 +50,29 @@ more than once.
 
 | Option | What it does |
 | --- | --- |
-| `-h`, `--help` | Prints all options |
+| `-h`, `--help` | Prints all options, except for the ones below |
 | `-v`, `--version` | Prints the version |
+
+## Completion
+
+Your shell can complete options, formats and file names when you press Tab. It needs a script for that:
+
+| Option | What it does |
+| --- | --- |
+| `--bash-completion-script PROGRAM` | Prints the script for Bash |
+| `--zsh-completion-script PROGRAM` | Prints the script for Zsh |
+| `--fish-completion-script PROGRAM` | Prints the script for fish |
+
+`PROGRAM` is how you start Pagurus, so usually `pagurus`. For Bash, add this line to `~/.bashrc`:
+
+```sh
+eval "$(pagurus --bash-completion-script pagurus)"
+```
+
+For fish, write the script to this file:
+
+```sh
+pagurus --fish-completion-script pagurus > ~/.config/fish/completions/pagurus.fish
+```
+
+For Zsh, write it to a file named `_pagurus` in one of the folders of your `fpath`.

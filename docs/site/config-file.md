@@ -41,6 +41,9 @@ strict-labels: false
 disable-ignore-pragma: false
 ```
 
+Pagurus skips a setting that it doesn't know. If something else is wrong in the file, it says so on standard error and
+goes on without the whole file.
+
 [Options](options.md) explains what each one does, because the command line has the same ones.
 
 ## What wins

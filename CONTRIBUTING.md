@@ -30,8 +30,10 @@ and later ones about one.
 
 1. Run `scripts/build` and try your change with `build/pagurus`.
 2. Add a test beside the code. A difference from hadolint needs a Dockerfile that shows it.
-3. Run `scripts/check --quick`.
-4. Open a pull request. Its title becomes the commit message, so it has to be a
+3. If users notice the change, such as a new option or another message, change its page in
+   [docs/site](docs/site) too.
+4. Run `scripts/check --quick`.
+5. Open a pull request. Its title becomes the commit message, so it has to be a
    [conventional commit](https://www.conventionalcommits.org): `fix: ...`, `feat: ...`, `perf: ...`,
    `docs: ...`, `test: ...`, `refactor: ...`, `build: ...`, `ci: ...`, `chore: ...`, `style: ...` or
    `revert: ...`. A `!` before the colon marks a breaking change.
@@ -88,6 +90,7 @@ Dockerfile ─► dockerfile ─► rules ─► report ─► standard output o
 | `scripts/check-workflows` | actionlint and zizmor on the GitHub workflows, and ShellCheck on the shell scripts here |
 | `scripts/port-tests --check` | Whether the tests that are converted from hadolint's are up to date |
 | `scripts/test-program` | Whether the program works alone, with an empty `PATH`, and can't start other programs |
+| `scripts/test-docs` | Whether the README and `docs/site` list every option, format, variable and setting, and whether their examples are right |
 | `scripts/test-limits` | Extremely nested and long Dockerfiles |
 | `scripts/test-clone` | Builds a new clone with an empty Blood cache. It takes the last commit, so commit first. |
 | `scripts/compare` | Compares with hadolint on the corpus, `--held-out` also on the files that are set aside, `--mutate N` on random changes, `--cases` on command lines, config files and environments |

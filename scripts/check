@@ -66,6 +66,7 @@ def main():
         ("workflows", "scripts/check-workflows"),
         ("upstream tests", "scripts/port-tests", "--check"),
         ("program", "scripts/test-program"),
+        ("documentation", "scripts/test-docs"),
         ("extreme Dockerfiles", "scripts/test-limits", "--no-build"),
         ("command lines and files", "scripts/compare", "--cases"),
     ]

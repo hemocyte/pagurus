@@ -1,6 +1,6 @@
 ---
 title: Use
-description: How to check one or more Dockerfiles, and how to turn findings off or change their level.
+description: How to check Dockerfiles, turn findings off or change their level, write reports, and run Pagurus in CI.
 ---
 
 Give Pagurus one Dockerfile, or several:
@@ -55,3 +55,34 @@ write several reports in one go. This writes SARIF to a file, and text to the te
 ```sh
 pagurus -f sarif -o out.sarif -f tty -o - Dockerfile
 ```
+
+## In CI
+
+Pagurus fails when it finds something, so a job only has to install and run it. This is a workflow for GitHub
+Actions:
+
+```yaml title=".github/workflows/dockerfile.yml"
+name: Dockerfile
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  pagurus:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Pagurus
+        working-directory: ${{ runner.temp }}
+        run: |
+          version=0.1.3
+          name=pagurus-$version-linux-x64
+          curl -fLO "https://github.com/hemocyte/pagurus/releases/download/v$version/$name.tar.gz"
+          curl -fLO "https://github.com/hemocyte/pagurus/releases/download/v$version/SHA256SUMS"
+          sha256sum --check --ignore-missing SHA256SUMS
+          tar -xzf "$name.tar.gz"
+          sudo install "$name/pagurus" /usr/local/bin/
+      - run: pagurus Dockerfile
+```
+
+Other systems need the same commands. For GitLab, `--format gitlab_codeclimate` writes a report that merge requests
+can show.

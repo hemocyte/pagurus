@@ -58,8 +58,8 @@ mkdir -p ~/.local/bin
 install -m 755 "pagurus-$version-$platform/pagurus" ~/.local/bin/
 ```
 
-[Install](https://hemocyte.github.io/pagurus/install/) also explains how to check where a program was built, and
-how to build it yourself.
+[Install](https://hemocyte.github.io/pagurus/install/) also explains how to check where a program was built, how to
+update, remove or build it, and [Use](https://hemocyte.github.io/pagurus/use/#in-ci) how to run it in CI.
 
 ## Contributing
 
