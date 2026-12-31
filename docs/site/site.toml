@@ -1,0 +1,24 @@
+# How https://hemocyte.github.io/pagurus/ looks, and the order of its pages. The README of
+# https://github.com/hemocyte/hemocyte.github.io explains the fields.
+name = "Pagurus"
+description = "Finds mistakes in Dockerfiles, and in the shell scripts inside them."
+
+[colors]
+dark = "#0b4a4f"
+bright = "#ff8a4c"
+
+[[sidebar]]
+label = "Start"
+pages = ["install", "use"]
+
+[[sidebar]]
+label = "Configuration"
+pages = ["config-file", "in-a-dockerfile", "environment-variables"]
+
+[[sidebar]]
+label = "Reference"
+pages = ["options", "formats", "exit-status"]
+
+[[sidebar]]
+label = "About"
+pages = ["speed", "differences"]

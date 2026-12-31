@@ -21,9 +21,10 @@ for path, version in limulus:
         print(f"{path} has Limulus {version}, and {limulus[0][0]} has {limulus[0][1]}")
         wrong.append((path, version))
 toolchain = re.search(r'toolchain: "(.*?)"', (versions.ROOT / "workspace.blood").read_text())[1]
-for name in "README.md", "CONTRIBUTING.md":
-    # The part on speed says what was measured, which may be older.
-    text = re.sub(r"(?s)<!-- benchmark -->.*<!-- /benchmark -->", "", (versions.ROOT / name).read_text())
+# docs/site/speed.mdx says what was measured, which may be older.
+pages = [path.relative_to(versions.ROOT) for path in sorted((versions.ROOT / "docs/site").rglob("*.md*")) if path.name != "speed.mdx"]
+for name in pathlib.Path("CONTRIBUTING.md"), pathlib.Path("README.md"), *pages:
+    text = (versions.ROOT / name).read_text()
     for blood in set(re.findall(r"Blood (\d+\.\d+\.\d+)", text)) - {toolchain}:
         print(f"{name} says Blood {blood}, and workspace.blood {toolchain}")
         wrong.append((name, blood))

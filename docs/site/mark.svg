@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>Pagurus</title>
+  <path fill="none" stroke="#ff8a4c" stroke-width="64" stroke-linecap="round" stroke-linejoin="round" d="M600 610Q668 690 660 812M700 596Q800 670 800 780M790 580Q900 640 912 736"/>
+  <g transform="rotate(-8 640 400)"><rect x="410" y="210" width="460" height="330" rx="52" fill="#fff3ec"/>
+  <rect x="482" y="278" width="38" height="194" rx="19" fill="#0b4a4f"/>
+  <rect x="572" y="278" width="38" height="194" rx="19" fill="#0b4a4f"/>
+  <rect x="662" y="278" width="38" height="194" rx="19" fill="#0b4a4f"/>
+  <rect x="752" y="278" width="38" height="194" rx="19" fill="#0b4a4f"/>
+  </g>
+  <circle cx="420" cy="640" r="164" fill="#0b4a4f"/>
+  <circle cx="420" cy="640" r="150" fill="#ff8a4c"/>
+  <path fill="none" stroke="#ff8a4c" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" d="M340 560L232 424M400 540L348 372"/>
+  <circle cx="226" cy="414" r="56" fill="#fff3ec"/>
+  <circle cx="342" cy="356" r="70" fill="#0b4a4f"/>
+  <circle cx="342" cy="356" r="56" fill="#fff3ec"/>
+  <circle cx="218" cy="414" r="24" fill="#0b4a4f"/>
+  <circle cx="334" cy="356" r="24" fill="#0b4a4f"/>
+  <path fill="#ff8a4c" stroke="#0b4a4f" stroke-width="28" stroke-linejoin="round" d="M250 720L118 690A134 134 0 1 0 208 594Z"/>
+</svg>
