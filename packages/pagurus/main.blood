@@ -1,7 +1,7 @@
 /// The `pagurus` program.
 namespace pagurus
 
-priv const VERSION: str = "0.1.3"
+priv const VERSION: str = "0.1.4"
 
 /// Starting threads takes longer than reading this many files.
 priv const FILES_WORTH_THREADS: u64 = 64

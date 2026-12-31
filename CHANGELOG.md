@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/hemocyte/pagurus/compare/v0.1.3...v0.1.4) (2026-12-31)
+<!-- birgus: 6f6122acf8d69cb9a1351d985bc8646922b93000 -->
+
+### Bug Fixes
+
+* complete the documentation on updates, CI, completion and config files ([#21](https://github.com/hemocyte/pagurus/issues/21)) ([6f6122a](https://github.com/hemocyte/pagurus/commit/6f6122acf8d69cb9a1351d985bc8646922b93000))
+
 ## [0.1.3](https://github.com/hemocyte/pagurus/compare/v0.1.2...v0.1.3) (2026-12-30)
 
 
