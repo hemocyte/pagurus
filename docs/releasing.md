@@ -6,7 +6,7 @@ version, which the README has. Below 1.0, a breaking change raises the minor ver
 ## Make a release
 
 1. Merge pull requests. Each becomes one commit on `main`, with the title of the pull request as its message.
-2. [release-please](https://github.com/googleapis/release-please) keeps a pull request open with the next
+2. [Birgus](https://github.com/hemocyte/birgus) keeps a pull request open with the next
    version, the changelog, and the version in every file that has one. `feat`, `fix` and `perf` commits and
    breaking changes lead to a release, and others wait for the next one. CI runs the full check on this pull
    request.
@@ -32,18 +32,18 @@ run could have put something else in it.
   when a download failed. "Re-run all jobs" works too. It finds the draft again and starts from the tag. GitHub
   allows this for 30 days.
 - **After the tag exists, and the code is wrong**, delete the draft release and fix it in a pull request. The
-  fix gets the next patch version, because the tag has to stay.
+  fix gets the next patch version, because the tag has to stay. Don't start the old run again after you deleted
+  the draft, and don't start the workflow by hand either. Both make the draft again.
 - **When publishing failed halfway**, run it again as long as the release is a draft. It replaces the files.
 - **When only the job for the documentation failed**, the release is fine. The site is also built once a day.
 
 ## Where the version is
 
-`scripts/check-version` lists the files and fails if they disagree. Each `package.blood` has its own.
-release-please knows the lines by the comment `x-release-please-version`, or in the README and
-`docs/site/install.mdx` by the comments around a block. It changes
-every version number inside such a block, so the version of Blood has to be outside.
+[birgus.toml](../birgus.toml) names the files, and `scripts/check-version` fails if they disagree. Each
+`package.blood` has its own version. The README and `docs/site/install.mdx` keep the last stable version during a
+prerelease.
 
-`.release-please-manifest.json` has the last release. It's empty before the first one.
+`birgus preview` shows the next version and every line that would change.
 
 ## What it needs on GitHub
 
