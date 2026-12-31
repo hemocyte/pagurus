@@ -37,7 +37,8 @@ run could have put something else in it.
 ## Where the version is
 
 `scripts/check-version` lists the files and fails if they disagree. Each `package.blood` has its own.
-release-please knows the lines by the comment `x-release-please-version`, or in the README by the comments around a block. It changes
+release-please knows the lines by the comment `x-release-please-version`, or in the README and
+`docs/site/install.mdx` by the comments around a block. It changes
 every version number inside such a block, so the version of Blood has to be outside.
 
 `.release-please-manifest.json` has the last release. It's empty before the first one.
@@ -54,5 +55,5 @@ on `main`. [hemocyte/.github](https://github.com/hemocyte/.github) has the setti
 Each action is pinned to a commit. Dependabot opens one pull request a week for newer ones. Some come from
 hemocyte/.github, which all repositories of Hemocyte share.
 
-To change Blood, change `workspace.blood`, and the version in the README and in CONTRIBUTING.md. The workflows
+To change Blood, change `workspace.blood`, and the version in `docs/site/install.mdx` and in CONTRIBUTING.md. The workflows
 install the version that `workspace.blood` names.

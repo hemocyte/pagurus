@@ -20,9 +20,10 @@ def stated():
         # Without a version, Blood takes 0.1.0.
         version = re.search(rf'(?m)^    version: "({NUMBER})" // x-release-please-version$', path.read_text())
         found.append((path, version and version[1]))
-    readme = ROOT / "README.md"
-    for block in re.findall(r"(?s)x-release-please-start-version -->(.*?)<!-- x-release-please-end", readme.read_text()):
-        found += [(readme, version) for version in re.findall(NUMBER, block)]
+    for path in ROOT / "README.md", ROOT / "docs/site/install.mdx":
+        # A comment is <!-- --> in Markdown and {/* */} in MDX.
+        for block in re.findall(r"(?s)x-release-please-start-version(.*?)x-release-please-end", path.read_text()):
+            found += [(path, version) for version in re.findall(NUMBER, block)]
     # The manifest has the last release, so it's empty before the first.
     if released := json.loads(MANIFEST.read_text()).get("."):
         found.append((MANIFEST, released))

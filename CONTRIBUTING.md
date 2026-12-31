@@ -64,6 +64,8 @@ Dockerfile ─► dockerfile ─► rules ─► report ─► standard output o
 | [pagurus](packages/pagurus) | The program. Only this package reads and writes files. |
 | [probe](packages/probe) | A development tool for `scripts/compare-shell`. |
 
+- [docs/site](docs/site) has the pages of [hemocyte.github.io/pagurus](https://hemocyte.github.io/pagurus/). A
+  change to them is on the site after the next release.
 - [docs/decisions.md](docs/decisions.md) has the reasons behind the design.
 - [docs/blood-issues.md](docs/blood-issues.md) has the problems with Blood that the code works around.
 - [docs/upstream-tests.md](docs/upstream-tests.md) accounts for each of hadolint's own tests.

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Compares the speed, memory and size of hadolint and Pagurus on the same Dockerfiles.
 
-    scripts/benchmark                   prints the table that's in the README
-    scripts/benchmark --write           also puts it in the README, and the chart in docs/
+    scripts/benchmark                   prints the table that's in docs/site/speed.mdx
+    scripts/benchmark --write           also puts it there, with a chart
     scripts/benchmark --against FILE    also measures another build of Pagurus
 
 Use a computer that does nothing else. The programs take turns, and times are the median of
@@ -94,29 +94,10 @@ def system():
     return cpu, os.cpu_count(), name
 
 
-def chart(panels, dark):
-    """Bars for a few cases, each with its own scale from zero. It has a background of its own, since
-    not every viewer picks the one for its mode."""
-    back, edge, ink, old, new = ("#0d1117", "#3d444d", "#f0f6fc", "#8b949e", "#4c9dff") if dark else ("#ffffff", "#d1d9e0", "#1f2328", "#6e7781", "#0969da")
-    left, widest, bar, y, parts = 212, 380, 22, 20, []
-    for title, bars in panels:
-        parts.append(f'<text x="24" y="{y + 16}" font-size="16" font-weight="600">{title}</text>')
-        y += 30
-        most = max(value for _, value in bars)
-        for name, value in bars:
-            length = max(4, value / most * widest)
-            ours = name.startswith("Pagurus")
-            weight = ' font-weight="600"' if ours else ""
-            parts.append(f'<text x="{left - 12}" y="{y + 16}" text-anchor="end"{weight}>{name}</text>')
-            parts.append(f'<path d="M{left} {y}h{length - 4:.1f}a4 4 0 0 1 4 4v{bar - 8}a4 4 0 0 1 -4 4h-{length - 4:.1f}z" fill="{new if ours else old}"/>')
-            parts.append(f'<text x="{left + length + 10:.1f}" y="{y + 16}"{weight}>{number(value, "ms")}</text>')
-            y += bar + 8
-        y += 14
-    height = y - 2
-    said = ". ".join(f"{title}: " + ", ".join(f"{name.replace(',', ' with')} {number(value, 'ms')}" for name, value in bars) for title, bars in panels)
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 {height}" width="720" height="{height}" role="img" aria-label="{said}" '
-            f'font-family="system-ui, -apple-system, \'Segoe UI\', Helvetica, Arial, sans-serif" font-size="15" fill="{ink}">\n'
-            f'<rect x="0.5" y="0.5" width="719" height="{height - 1}" rx="8" fill="{back}" stroke="{edge}"/>\n' + "\n".join(parts) + "\n</svg>\n"), said
+def chart(title, bars):
+    """A <Bars> of the site for one case, https://github.com/hemocyte/hemocyte.github.io."""
+    rows = [f'  {{ name: "{name}", value: {round(value, 2):g}, text: "{number(value, "ms")}"{", main: true" if name.startswith("Pagurus") else ""} }},' for name, value in bars]
+    return [f'<Bars title="{title}" rows={{[', *rows, "]} />", ""]
 
 
 def main():
@@ -192,26 +173,16 @@ def main():
     print(*table, "", *after, sep="\n")
 
     if options.write:
-        picked = []
+        charts = []
         for (title, found), shown in zip(results.items(), (False, True, True, True)):
             if shown:
-                names = [n for n in found if not n.startswith("other")]
-                picked.append((title.replace("`", ""), [(n, found[n]["time"]) for n in names]))
-        for mode in "light", "dark":
-            drawn, said = chart(picked, mode == "dark")
-            (ROOT / f"docs/speed-{mode}.svg").write_text(drawn)
-        picture = [
-            "<picture>",
-            '  <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">',
-            f'  <img src="docs/speed-light.svg" width="720" alt="Time to check Dockerfiles. {said}.">',
-            "</picture>",
-        ]
-        readme = ROOT / "README.md"
-        text = "\n".join([*picture, "", *table, "", *after])
-        new, found = re.subn(r"(?s)(<!-- benchmark -->\n).*?(<!-- /benchmark -->)", lambda m: f"{m[1]}{text}\n{m[2]}", readme.read_text())
+                charts += chart(title.replace("`", ""), [(name, of["time"]) for name, of in found.items() if not name.startswith("other")])
+        page = ROOT / "docs/site/speed.mdx"
+        text = "\n".join([*charts, *table, "", *after])
+        new, found = re.subn(r"(?s)(\{/\* benchmark \*/\}\n\n).*?(\n\n\{/\* /benchmark \*/\})", lambda m: m[1] + text + m[2], page.read_text())
         if found != 1:
-            sys.exit("benchmark: the README has no place for the table")
-        readme.write_text(new)
+            sys.exit(f"benchmark: {page.relative_to(ROOT)} has no place for the table")
+        page.write_text(new)
 
 
 main()
