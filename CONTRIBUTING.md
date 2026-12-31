@@ -68,9 +68,15 @@ Dockerfile ─► dockerfile ─► rules ─► report ─► standard output o
   change to them is on the site after the next release. To look at it before,
   [run the site](https://github.com/hemocyte/hemocyte.github.io#look-at-it) with your copy.
 - [docs/decisions.md](docs/decisions.md) has the reasons behind the design.
-- [docs/blood-issues.md](docs/blood-issues.md) has the problems with Blood that the code works around.
-- [docs/upstream-tests.md](docs/upstream-tests.md) accounts for each of hadolint's own tests.
+- Comments that start with `Blood:` explain where the code works around Blood. Our
+  [issues with the label `blood`](https://github.com/hemocyte/.github/issues?q=label%3Ablood) have an example of
+  each problem.
+- [docs/upstream-tests.md](docs/upstream-tests.md) accounts for each of hadolint's own tests, and
+  [docs/known-differences.toml](docs/known-differences.toml) has each difference that's on purpose.
 - [docs/releasing.md](docs/releasing.md) explains versions and releases.
+- [AGENTS.md](AGENTS.md) and [.claude/skills](.claude/skills) have the rules for coding agents. All projects of
+  Hemocyte share most of them, and those come from [hemocyte/.github](https://github.com/hemocyte/.github). CI
+  fails if you change that part here.
 
 ## Checks
 

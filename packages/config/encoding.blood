@@ -1,4 +1,5 @@
 /// The encodings a config file can have, by section 5.2 of the YAML specification.
+// Blood: hemocyte/.github#24. `yaml` only reads UTF-8.
 namespace config
 
 /// The file in UTF-8.
