@@ -57,5 +57,6 @@ on `main`. [hemocyte/.github](https://github.com/hemocyte/.github) has the setti
 Each action is pinned to a commit. Dependabot opens one pull request a week for newer ones. Some come from
 hemocyte/.github, which all repositories of Hemocyte share.
 
-To change Blood, change `workspace.blood`, and the version in `docs/site/install.mdx` and in CONTRIBUTING.md. The workflows
-install the version that `workspace.blood` names.
+The workflows install the version of Blood that `workspace.blood` names. `docs/site/install.mdx`, CONTRIBUTING.md and
+`scripts/check` name it too. [These steps](../.claude/skills/hemocyte-blood/references/upgrade.md) move the project to
+a newer one.

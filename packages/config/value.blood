@@ -62,8 +62,8 @@ priv fn check_values(doc: yaml.Doc, id: yaml.NodeId) -> Result<(), str> {
     .Ok(())
 }
 
-/// A directive that starts like `%YAML` or `%TAG` but goes on differently. Blood's
-/// parser takes it for an unknown one.
+/// A directive that starts like `%YAML` or `%TAG` but goes on differently, which HsYAML refuses.
+// Blood: `yaml` ignores it as an unknown directive, which is what YAML 1.2.2 asks for in section 6.8.
 priv fn bad_directive(text: str) -> Option<str> {
     for line in text.split("\n") {
         if !line.starts_with("%") { return .None }
@@ -124,7 +124,7 @@ priv fn plain_tag(tag: str, kind: str) -> bool { tag.is_empty() || tag == "!" ||
 priv fn scalar_at(doc: yaml.Doc, id: yaml.NodeId, tag: str) -> Result<Value, str> {
     let text = std.text.from_utf8_lossy(doc.as_bytes(id))
     let style = doc.scalar_style(id)
-    // YAML has byte order marks only at the start of a document and in quotes.
+    // Blood: hemocyte/.github#23. YAML has byte order marks only at the start of a document and in quotes.
     if text.contains("\u{feff}") && !(style is .Single) && !(style is .Double) { return .Err("unexpected byte order mark") }
     let quoted = !(style is .Plain)
     if tag == "!" || tag == "!!str" || (tag.is_empty() && quoted) { return .Ok(.Text(text)) }
@@ -137,7 +137,8 @@ priv fn scalar_at(doc: yaml.Doc, id: yaml.NodeId, tag: str) -> Result<Value, str
     if tag.is_empty() { .Ok(.Text(text)) } else { .Err("invalid $tag \"$text\"") }
 }
 
-/// Whether this is a whole number of any size. `yaml.Doc.as_i64` only takes one that fits in 64 bits.
+/// Whether this is a whole number of any size.
+// Blood: hemocyte/.github#25. `yaml` only knows the ones that fit in 64 bits.
 priv fn is_int(text: str) -> bool {
     if text.starts_with("0x") { return only_has(text[2..], "0123456789abcdefABCDEF") }
     if text.starts_with("0o") { return only_has(text[2..], "01234567") }

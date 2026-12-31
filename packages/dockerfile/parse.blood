@@ -33,6 +33,7 @@ priv fn starts(bytes: [u8], mark: [u8]) -> bool {
 
 // Like Haskell's `text` library, these skip a single byte after something invalid,
 // even when characters take two or four bytes, and write a replacement for it.
+// Blood: `std.text.from_utf8_lossy` writes one for the whole broken sequence, as Unicode recommends.
 
 priv fn is_scalar(c: u32) -> bool { c <= 0x10ffff && !(c >= 0xd800 && c <= 0xdfff) }
 
