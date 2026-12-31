@@ -13,7 +13,8 @@ version, which the README has. Below 1.0, a breaking change raises the minor ver
 3. Merge that pull request when you want to release.
 4. The workflow [release.yml](../.github/workflows/release.yml) does the rest. It makes the tag and a draft
    release. Then it builds and tests the programs on each platform. At the end it adds the archives, `SHA256SUMS`
-   and attestations, and publishes the release.
+   and attestations, and publishes the release. Then it starts the build of
+   [the documentation](https://hemocyte.github.io/pagurus/), which shows the pages of the newest release.
 
 Nothing can change in a release after it's published, and nobody can move or delete its tag.
 
@@ -33,6 +34,7 @@ run could have put something else in it.
 - **After the tag exists, and the code is wrong**, delete the draft release and fix it in a pull request. The
   fix gets the next patch version, because the tag has to stay.
 - **When publishing failed halfway**, run it again as long as the release is a draft. It replaces the files.
+- **When only the job for the documentation failed**, the release is fine. The site is also built once a day.
 
 ## Where the version is
 
