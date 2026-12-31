@@ -74,7 +74,7 @@ jobs:
       - name: Install Pagurus
         working-directory: ${{ runner.temp }}
         run: |
-          version=0.1.3
+          version=0.1.4
           name=pagurus-$version-linux-x64
           curl -fLO "https://github.com/hemocyte/pagurus/releases/download/v$version/$name.tar.gz"
           curl -fLO "https://github.com/hemocyte/pagurus/releases/download/v$version/SHA256SUMS"
