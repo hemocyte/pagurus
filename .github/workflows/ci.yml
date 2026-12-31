@@ -62,21 +62,28 @@ jobs:
           persist-credentials: false
       - uses: hemocyte/.github/actions/check-docs@49e9136ecc24b9b19838de623f99b74e14c25c3d # v0.2.0
 
-  # The title becomes the commit on main, which release-please reads.
-  title:
-    name: Title of the pull request
+  # Checks the title, which becomes the commit on main, and birgus.toml with the versions in the files.
+  birgus:
+    name: Birgus
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      contents: read
     steps:
-      - uses: hemocyte/.github/actions/check-title@49e9136ecc24b9b19838de623f99b74e14c25c3d # v0.2.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: hemocyte/birgus@901329f09018b79c5fab6bb3f5433ad86eb44413 # v0.1.0
+        with:
+          command: check
 
   full:
     name: Full check
-    # Only the pull request of a release, which release-please opens from a branch in this repository.
+    # Only the pull request of a release, which Birgus opens from a branch in this repository.
     if: >-
-      startsWith(github.head_ref, 'release-please--') &&
+      github.head_ref == 'birgus/release' &&
       github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
@@ -87,7 +94,7 @@ jobs:
   passed:
     name: CI passed
     if: always()
-    needs: [check, docs, title, full]
+    needs: [check, docs, birgus, full]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -95,7 +102,7 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
           PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
           RELEASE: >-
-            ${{ startsWith(github.head_ref, 'release-please--') &&
+            ${{ github.head_ref == 'birgus/release' &&
             github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           status=0
@@ -107,6 +114,6 @@ jobs:
           }
           expect check true
           expect docs true
-          expect title "$PULL_REQUEST"
+          expect birgus "$PULL_REQUEST"
           expect full "$RELEASE"
           exit "$status"
