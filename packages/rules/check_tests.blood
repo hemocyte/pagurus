@@ -29,14 +29,20 @@ priv fn tree_of(text: str, on_build: bool) -> Vec<dockerfile.Positioned> needs {
     steps
 }
 
+priv fn prepared(text: str, on_build: bool) -> Prepared needs { std.test.Asserts } {
+    let tree = tree_of(text, on_build)
+    let scripts = [script_in(p.instruction) for p in tree]
+    prepare(move tree, move scripts)
+}
+
 /// What the rules find, without the `SC` ones.
 priv fn found(settings: Settings, text: str, on_build: bool) -> Vec<Finding> needs { std.test.Asserts } {
-    finish(prepare(tree_of(text, on_build)), [], settings).findings
+    finish(prepared(text, on_build), [], settings).findings
 }
 
 /// What the rules find, with the `SC` ones.
 priv fn found_with_shell(text: str, on_build: bool) -> Vec<Finding> needs { std.test.Asserts } {
-    let file = prepare(tree_of(text, on_build))
+    let file = prepared(text, on_build)
     finish(file, [s.check() for s in file.scripts], Settings {}).findings
 }
 

@@ -2,7 +2,7 @@
 namespace rules
 
 priv fn scripts_from(text: str) -> Vec<ShellScript> needs { std.test.Asserts } {
-    scripts_of(Dockerfile.read(tree_of(text, false)))
+    prepared(text, false).scripts.clone()
 }
 
 /// The findings in the scripts of a Dockerfile, as line and code.

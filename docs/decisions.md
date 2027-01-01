@@ -65,6 +65,8 @@ hadolint, [known-differences.toml](known-differences.toml) has the details.
 - **Speed.** What helped most, for changes that have to keep it:
   - The Dockerfile parser collects what it needs for messages only in a second parse, after a
     failure. In the first one its combinators look at the position and the result, and nothing else.
+  - In a Dockerfile with many scripts, all processors read those too. That took 12% off the time for the
+    one with the most scripts.
   - The first character of an instruction, word or command decides which alternatives are worth trying.
   - Each Dockerfile has a mark for the commands in it, so rules about `yum` don't look at files without it.
   - Lists of names in the rules are constants, and passing them on doesn't allocate.
