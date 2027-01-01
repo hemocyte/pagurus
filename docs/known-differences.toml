@@ -150,3 +150,27 @@ evidence = "`RUN` with 320 nested `$(..)` around `sudo ls` has DL3004 and SC2091
 when.pagurus = { stdout = 'SC1072', stderr = '(?m)\d+ The shell script (is nested too deeply|takes too long to read)\.' }
 when.besides = 'SC1072 .*for Limulus'
 when.fewer = true
+
+[[difference]]
+id = "functions-too-deep"
+title = "`SC` findings stop for functions that call each other very deeply"
+cause = """
+Limulus calls itself for each function or subshell that runs inside another, so it stops at 700. It then
+reports only SC1072 for the script, which says so. The script isn't nested itself, so the rules about commands
+still check it."""
+evidence = "For a `RUN` with 1,000 functions that each call the next one, hadolint goes on and takes 2 s. For 5,000 it takes 43 s and 3.3 GB. Pagurus reports `This is nested too deeply for Limulus, so it can't check the script` and the findings of its own rules."
+when.pagurus = { stdout = "SC1072", stderr = '^$' }
+when.besides = "SC1072 .*This is nested too deeply for Limulus, so it can't check the script\\."
+when.fewer = true
+
+[[difference]]
+id = "data-flow-too-long"
+title = "`SC` findings stop for functions that call each other in very many ways"
+cause = """
+ShellCheck's checks follow a function again for each place that calls it. So with every function that calls all
+the others, the time grows about ten times. Limulus stops after 3 million steps in a script, and reports
+only SC1072, which says so. The rules about commands still check the script."""
+evidence = "For 9 functions in one `RUN` that each call all the others, both give the same findings, and hadolint takes 6 s and 1.3 GB. Limulus stops at 10, and ShellCheck runs out of memory at 12 GB there. No case in scripts/lib/cases.py shows it, because hadolint would need more memory than scripts/compare allows. scripts/test-limits has it."
+when.pagurus = { stdout = "SC1072", stderr = '^$' }
+when.besides = "SC1072 .*The data flow in this script takes too long to follow, so Limulus can't check it\\."
+when.fewer = true

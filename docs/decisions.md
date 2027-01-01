@@ -33,6 +33,9 @@ hadolint, [known-differences.toml](known-differences.toml) has the details.
 - **Scripts beyond the limits of the shell parser** are reported on standard error, with the line. The limits are
   on nesting and on the number of steps, and exist so that no script can crash the parser or keep it busy.
   Rules about commands skip such a script. Limulus has a limit too, which is a bit higher.
+- **Scripts beyond the limits of Limulus** get one finding, SC1072, that says why. Limulus also stops at functions
+  that call each other too deeply or in too many ways. The shell parser reads those without a problem, so the rules
+  about commands still check them, and nothing is on standard error.
 - **Output is always UTF-8.** hadolint follows the locale and fails on characters that it
   can't write.
 - **Without `HOME`**, Pagurus doesn't look for a config file in the home directory. hadolint

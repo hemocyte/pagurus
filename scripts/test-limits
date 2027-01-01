@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Runs Pagurus on Dockerfiles with extreme scripts and instructions, to show that it never crashes
 and always finishes. Checks each alone, and then all together, because threads have a stack of their own."""
-import os, pathlib, subprocess, sys, tempfile, time
+import os, pathlib, platform, re, resource, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGURUS = ROOT / "build/pagurus"
 MOST_SECONDS = 60
+# For each run, so that a mistake can't take all memory of the computer.
+MOST_MEMORY = 4 << 30
+HEAD = 'FROM debian:12\nSHELL ["/bin/{}", "-c"]\nRUN '
 # What opens each level, what's inside and what closes it.
 NESTED = {
     "$( )": ("$(", "sudo ls", ")"), "( )": ("( ", "sudo ls", " )"), "{ }": ("{ ", "sudo ls", "; }"), '"$( )"': ('echo "$(', "ls", ')"'),
@@ -23,11 +26,15 @@ REPEATED = {
 }
 # Around the limits of Limulus and of its parser as the rules use it, and far beyond.
 LEVELS = [50, 150, 240, 250, 260, 300, 310, 320, 600, 620, 640, 1250, 2300, 2500, 2700, 20_000]
+TOO_DEEP = "This is nested too deeply for Limulus, so it can't check the script."
+TOO_LONG = "The data flow in this script takes too long to follow, so Limulus can't check it."
+# How long a script of functions may take.
+FEW_SECONDS = 10
 
 
 def dockerfiles():
     for shell in "sh", "bash":
-        head = f'FROM debian:12\nSHELL ["/bin/{shell}", "-c"]\nRUN '
+        head = HEAD.format(shell)
         for name, (start, inside, end) in NESTED.items():
             for n in LEVELS:
                 yield f"{shell}: {name} x {n}", head + start * n + inside + end * n + "\n"
@@ -44,6 +51,29 @@ def dockerfiles():
         yield f"quotes x {n}", "FROM a:1\nCMD [" + '"a", ' * n + '"b"]\n'
 
 
+def functions():
+    """Dockerfiles with functions that call each other, and what Limulus says instead of checking them."""
+    chain = lambda n: "".join(f"f{i}() {{ f{i + 1}; }}; " for i in range(n)) + f"f{n}() {{ sudo ls; }}; f0"
+    circle = lambda n: "".join(f"f{i}() {{ sudo ls;{''.join(f' f{j};' for j in range(n) if j != i)} }}; " for i in range(n)) + "f0"
+    for shell in "sh", "bash":
+        for n, says in (600, None), (690, None), (710, TOO_DEEP), (1000, TOO_DEEP), (5000, TOO_DEEP):
+            yield f"{shell}: a chain of {n} functions", HEAD.format(shell) + chain(n) + "\nRUN echo $a\n", says
+        for n, says in (8, None), (12, TOO_LONG), (30, TOO_LONG):
+            yield f"{shell}: {n} functions that call each other", HEAD.format(shell) + circle(n) + "\nRUN echo $a\n", says
+
+
+def problem_with(seconds, out, says):
+    """What's wrong with the output for one of `functions()`. Only the checks of that one script may stop."""
+    found = re.findall(r"(?m)^\S+:(\d+) (\w+) \w+: (.*)$", out.decode())
+    script = [message for line, code, message in found if line == "3" and code.startswith("SC")]
+    missing = {("3", "DL3004"), ("4", "SC2086")} - {(line, code) for line, code, _ in found}
+    if seconds > FEW_SECONDS:
+        return f"{seconds:.0f} s"
+    if script != ([says] if says else []):
+        return f"the SC findings of the script are {script}"
+    return f"no {sorted(missing)}" if missing else ""
+
+
 def run(paths):
     start = time.monotonic()
     try:
@@ -57,16 +87,25 @@ def run(paths):
 def main():
     if "--no-build" not in sys.argv:
         subprocess.run([ROOT / "scripts/build"], check=True, stdout=subprocess.DEVNULL)
-    names, paths = [], []
+    if platform.system() == "Linux":
+        resource.setrlimit(resource.RLIMIT_DATA, (MOST_MEMORY, MOST_MEMORY))
+    names, paths, says = [], [], {}
     with tempfile.TemporaryDirectory(prefix="pagurus-") as place:
-        for i, (name, text) in enumerate(dockerfiles()):
+        for i, (name, text, *more) in enumerate([*dockerfiles(), *functions()]):
             names.append(name)
+            if more:
+                says[name] = more[0]
             paths.append(pathlib.Path(place, str(i)))
             paths[-1].write_text(text)
         with ThreadPoolExecutor(os.cpu_count()) as pool:
             alone = list(pool.map(lambda path: run([path]), paths))
         together = run(paths)
-    wrong = [(name, problem) for name, (_, problem, _, _) in zip(names, alone) if problem]
+    wrong = []
+    for name, (seconds, problem, out, _) in zip(names, alone):
+        if not problem and name in says:
+            problem = problem_with(seconds, out, says[name])
+        if problem:
+            wrong.append((name, problem))
     if together[1]:
         wrong.append(("all together", together[1]))
     elif not wrong and together[2:] != (b"".join(x[2] for x in alone), b"".join(x[3] for x in alone)):

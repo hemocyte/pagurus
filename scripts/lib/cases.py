@@ -345,6 +345,8 @@ def cases(Case, rng, changes=900):
     for depth in 200, 270, 400:
         deep = b"FROM a:1\nRUN " + b"$(" * depth + b"sudo ls" + b")" * depth + b"\n"
         out.append(Case(f"a script with {depth} levels", ["Dockerfile"], {"Dockerfile": deep}))
+    chain = "".join(f"f{i}() {{ f{i + 1}; }}; " for i in range(800)) + "f800() { sudo ls; }; f0"
+    out.append(Case("800 functions that each call the next", ["Dockerfile"], {"Dockerfile": f"FROM a:1\nRUN {chain}\nRUN echo $a\n".encode()}))
     for words in COMPLETIONS:
         for index in {len(words) - 1, 1}:
             for more in ([], ["--bash-completion-enriched"]):
