@@ -67,14 +67,17 @@ hadolint, [known-differences.toml](known-differences.toml) has the details.
     failure. In the first one its combinators look at the position and the result, and nothing else.
   - The first character of an instruction, word or command decides which alternatives are worth trying.
   - Each Dockerfile has a mark for the commands in it, so rules about `yum` don't look at files without it.
+  - The variables that a script can count on are set by one `export` in front of it, and not by one for each
+    as in hadolint. Every Dockerfile has at least eight such variables, so this took 23% off the time for
+    1048 files. Empty lines keep the line numbers that some messages have.
   - Lists of names in the rules are constants, and passing them on doesn't allocate.
   - Files are read and parsed on all processors, then the scripts of all files are checked one by one, and
     then the rules run. A single Dockerfile with many scripts gains from that as well as many files. 1048 files
-    took 193 ms instead of 827 ms. Below about 16 kB of Dockerfiles or 4 kB of scripts, starting threads takes
-    longer than it saves, so then there's one.
+    take 141 ms with six threads instead of 660 ms with one. Below about 16 kB of Dockerfiles or 4 kB of
+    scripts, starting threads takes longer than it saves, so then there's one.
   - The program is static, which saves about a fifth of a millisecond at each start.
 - **The program for Linux on x86-64 runs on any such processor.** A build for processors with AVX2 took 195 ms for
-  those files, which is no faster.
+  those files when the released one took 193 ms.
 - **No profile-guided build.** It made an earlier version 9% faster, but it needs a profile that has to be
   made again after changes.
 - **`musl` isn't used for the static program**, because its memory functions took almost twice as long

@@ -35,9 +35,9 @@ priv fn shells_of(text: str) -> Vec<str> needs { std.test.Asserts } {
     let out: Vec<str> = []
     for script in scripts_from(text) {
         let names: Vec<str> = []
-        for line in script.text.split("\n") {
-            if line.starts_with("export ") && !line.contains("_PROXY=") && !line.contains("_proxy=") {
-                names.push(line[7..line.len() - 2].clone())
+        for word in script.text.split("\n")[0].split(" ") {
+            if word.ends_with("=1") && !word.contains("_PROXY=") && !word.contains("_proxy=") {
+                names.push(word[..word.len() - 2].clone())
             }
         }
         out.push("${script.shell} ${std.text.join(names, " ")}")
@@ -60,7 +60,7 @@ test "a shell counts for its stage, and a pragma before everything else for all 
 test "the variables come first in a script" {
     let scripts = scripts_from("FROM a\nENV A=1\nRUN x\nONBUILD RUN y")
     assert scripts.len() == 2
-    assert scripts[0].text.starts_with("export A=1\nexport FTP_PROXY=1\n")
-    assert scripts[0].text.ends_with("export no_proxy=1\nx")
-    assert scripts[1].text.ends_with("export no_proxy=1\ny")
+    assert scripts[0].text.starts_with("export A=1 FTP_PROXY=1 ")
+    assert scripts[0].text.ends_with(" no_proxy=1${std.text.repeat("\n", 9)}x")
+    assert scripts[1].text.ends_with(" no_proxy=1${std.text.repeat("\n", 8)}y")
 }

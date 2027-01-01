@@ -13,8 +13,18 @@ priv fn found_in(text: str) -> Vec<str> needs { std.test.Asserts } {
 
 test "a script has its shell, and variables before the text" {
     let got = scripts_from("FROM a\nSHELL [\"/bin/bash\", \"-c\"]\nARG version\nENV z=1\nRUN echo $$z\n")
-    let proxies = "export FTP_PROXY=1\nexport HTTPS_PROXY=1\nexport HTTP_PROXY=1\nexport NO_PROXY=1\nexport ftp_proxy=1\nexport http_proxy=1\nexport https_proxy=1\nexport no_proxy=1\n"
-    assert got == [ShellScript { line: 5, shell: "/bin/bash", text: "${proxies}export version=1\nexport z=1\necho $$z" }]
+    let proxies = "FTP_PROXY=1 HTTPS_PROXY=1 HTTP_PROXY=1 NO_PROXY=1 ftp_proxy=1 http_proxy=1 https_proxy=1 no_proxy=1"
+    assert got == [ShellScript { line: 5, shell: "/bin/bash", text: "export $proxies version=1 z=1${std.text.repeat("\n", 10)}echo $$z" }]
+}
+
+test "a message that names a line counts one for each variable, as in hadolint" {
+    let found = scripts_from("FROM a\nENV b=1\nRUN case $$b in\\\n x*) c;;\\\n xy) d;; esac\n")[0].check()
+    assert found is .Some(f) && f.message == "This pattern never matches because of a previous pattern on line 11."
+}
+
+test "a variable whose name isn't one doesn't hide the others" {
+    // ShellCheck suggests only variables that it knows, and `#` begins a comment.
+    assert found_in("FROM a\nENV \"#\"=1 AB_CDE=1\nRUN echo \"$$AB_CDF\"\n") == ["3 SC2153"]
 }
 
 test "scripts in languages that ShellCheck doesn't know aren't checked" {

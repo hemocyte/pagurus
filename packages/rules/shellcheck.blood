@@ -120,11 +120,16 @@ priv fn script_for(line: u64, text: str, shell: Shell) -> Option<ShellScript> {
     if NON_POSIX_SHELLS.any({ name => command.contains(name) }) || has_unknown_shebang(text) { return .None }
     let program = words(command)
     let script = std.text.with_capacity(text.len() + 24 * shell.variables.len())
-    for name in shell.variables {
-        script.push("export ")
-        script.push(name)
-        script.push("=1\n")
+    // hadolint has a line for each variable. One command for all of them has the same findings and is much less
+    // to check, unless something in it isn't a name. The lines stay, because some messages name one.
+    let together = shell.variables.all(is_variable_name)
+    script.push("export")
+    for i in 0..shell.variables.len() {
+        script.push(if i == 0 || together { " " } else { "\nexport " })
+        script.push(shell.variables[i])
+        script.push("=1")
     }
+    script.push(if together { std.text.repeat("\n", shell.variables.len()) } else { "\n" })
     script.push(text)
     .Some(ShellScript { line, shell: if program.is_empty() { "" } else { program[0].clone() }, text: script })
 }
