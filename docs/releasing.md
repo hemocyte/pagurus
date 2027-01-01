@@ -40,7 +40,7 @@ run could have put something else in it.
 ## Where the version is
 
 [birgus.toml](../birgus.toml) names the files, and `scripts/check-version` fails if they disagree. Each
-`package.blood` has its own version. The README, `docs/site/install.mdx` and `docs/site/use.md` keep the last stable
+`package.blood` has its own version. `docs/site/install.mdx` and `docs/site/use.md` keep the last stable
 version during a prerelease.
 
 `birgus preview` shows the next version and every line that would change.
