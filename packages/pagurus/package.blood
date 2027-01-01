@@ -1,6 +1,6 @@
 Package {
     name: "pagurus"
-    version: "0.1.4"
+    version: "0.2.0"
     entry: "pagurus.main"
     caps: [.Clock, .Env, .Fs, .Process, .Scheduler, .Stdio]
     deps: [

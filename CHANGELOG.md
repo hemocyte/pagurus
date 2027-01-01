@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/hemocyte/pagurus/compare/v0.1.4...v0.2.0) (2027-01-01)
+<!-- birgus: 9e9c2f496dbaeb1668816bf84b2618983747741d -->
+
+### Features
+
+* add the command update and an install script ([#25](https://github.com/hemocyte/pagurus/issues/25)) ([9e9c2f4](https://github.com/hemocyte/pagurus/commit/9e9c2f496dbaeb1668816bf84b2618983747741d))
+
 ## [0.1.4](https://github.com/hemocyte/pagurus/compare/v0.1.3...v0.1.4) (2026-12-31)
 <!-- birgus: 6f6122acf8d69cb9a1351d985bc8646922b93000 -->
 
