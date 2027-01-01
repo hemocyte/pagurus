@@ -10,14 +10,9 @@ path = "packages/pagurus/main.blood"
 text = 'VERSION: str = "{version}"'
 
 [[files]]
-path = "README.md"
-text = "version={version}"
-stable = true # a prerelease doesn't change this file
-
-[[files]]
 path = "docs/site/install.mdx"
 text = ["version={version}", "--version {version}"]
-stable = true
+stable = true # a prerelease doesn't change this file
 
 [[files]]
 path = "docs/site/use.md"

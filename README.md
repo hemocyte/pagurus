@@ -43,23 +43,17 @@ under the GPL, version 3, like both.
 
 ## Install
 
-There are programs for Linux on x86-64 and arm64, which run on any distribution, and for Macs with Apple
-silicon and macOS 15 or newer. Set `platform` to `linux-x64`, `linux-arm64` or `macos-arm64`:
-
 ```sh
-version=0.2.0
-platform=linux-x64
-curl -fLO "https://github.com/hemocyte/pagurus/releases/download/v$version/pagurus-$version-$platform.tar.gz"
-curl -fLO "https://github.com/hemocyte/pagurus/releases/download/v$version/SHA256SUMS"
-sha256sum --check --ignore-missing SHA256SUMS   # on a Mac: shasum -a 256 --check --ignore-missing SHA256SUMS
-
-tar -xzf "pagurus-$version-$platform.tar.gz"
-mkdir -p ~/.local/bin
-install -m 755 "pagurus-$version-$platform/pagurus" ~/.local/bin/
+curl -fsSL https://hemocyte.github.io/pagurus/install.sh | sh
 ```
 
-[Install](https://hemocyte.github.io/pagurus/install/) also explains how to check where a program was built, how to
-update, remove or build it, and [Use](https://hemocyte.github.io/pagurus/use/#in-ci) how to run it in CI.
+This downloads the newest version for your system, compares its SHA-256, and puts it in `~/.local/bin`. Later,
+`pagurus update` gets a newer one. There are programs for Linux on x86-64 and arm64, which run on any
+distribution, and for Macs with Apple silicon and macOS 15 or newer.
+
+[Install](https://hemocyte.github.io/pagurus/install/) explains how to choose a version or a folder, how to check
+where a program was built, and how to build it yourself. [Use](https://hemocyte.github.io/pagurus/use/#in-ci) explains
+how to run it in CI.
 
 ## Contributing
 
