@@ -23,10 +23,13 @@ def expect(name, got, want):
 
 
 # Blood refuses to build a package that starts programs without this right, or that gives itself
-# another one. A package without a list may do everything.
+# another one. A package without a list may do everything. Only `pagurus update` needs the right.
 for package in sorted(ROOT.glob("packages/*/package.blood")):
     own = re.search(r"(?m)^    caps: \[(.*)\]$", package.read_text())
-    expect(f"the rights of {package.parent.name}", own and own[1], lambda x: x is not None and ".Process" not in x)
+    expect(f"the rights of {package.parent.name}", own and own[1], lambda x: x is not None and (".Process" in x) == (package.parent.name == "pagurus"))
+for source in sorted((ROOT / "packages/pagurus").glob("*.blood")):
+    users = re.findall(r"(?s)\bfn (\w+)\([^{]*?needs \{[^}]*\bstd\.sys\.Process\b", source.read_text())
+    expect(f"what starts programs in {source.name}", users, lambda x: set(x) <= {"start", "update_to_newest"})
 
 with tempfile.TemporaryDirectory(prefix="pagurus-") as name:
     here = pathlib.Path(name).resolve()

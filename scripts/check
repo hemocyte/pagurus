@@ -67,6 +67,7 @@ def main():
         ("upstream tests", "scripts/port-tests", "--check"),
         ("program", "scripts/test-program"),
         ("documentation", "scripts/test-docs"),
+        ("install and update", "scripts/test-install"),
         ("extreme Dockerfiles", "scripts/test-limits", "--no-build"),
         ("command lines and files", "scripts/compare", "--cases"),
     ]

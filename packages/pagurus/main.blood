@@ -3,6 +3,8 @@ namespace pagurus
 
 priv const VERSION: str = "0.1.4"
 
+priv const UPDATE_HELP: str = "\nUpdate: pagurus update [--check]\n  Gets the newest version. With --check, only says whether there is one.\n"
+
 /// Starting threads takes longer than reading this many files.
 priv const FILES_WORTH_THREADS: u64 = 64
 
@@ -24,12 +26,13 @@ pub fn main() -> u8 {
 }
 
 priv fn start() -> u8
-    needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks }
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks }
     fails { Stop }
 {
+    if update.requested(std.os.args()) is .Some(request) && !has_dockerfile("update") { return update_to_newest(request)? }
     match config.read_command_line(std.os.args()) {
         .Help => {
-            say(config.help())?
+            say("${config.help()}$UPDATE_HELP")?
             0
         }
         .Refused(message) => {
@@ -46,6 +49,26 @@ priv fn start() -> u8
         }
         .Run(line) => run(line)?
     }
+}
+
+/// Whether the command line can mean a Dockerfile with this name. hadolint has no commands, so the file wins.
+priv fn has_dockerfile(name: str) -> bool needs { std.sys.Fs } {
+    match try std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(name)) {
+        .Ok(stat) => !(stat.kind is .Dir)
+        .Err(_) => false
+    }
+}
+
+/// The only part of Pagurus that starts other programs.
+priv fn update_to_newest(request: update.Request) -> u8
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio }
+    fails { Stop }
+{
+    let program = update.Program { name: "Pagurus", command: "pagurus", repository: "hemocyte/pagurus", version: VERSION }
+    let answer = update.answer(program, request)
+    if !answer.problem.is_empty() { std.sys.Stdio.eprintln(answer.problem.trim_end()) }
+    say(answer.text)?
+    answer.status
 }
 
 priv fn completions(words: Vec<str>, index: u64, described: bool) -> str needs { std.sys.Fs } {

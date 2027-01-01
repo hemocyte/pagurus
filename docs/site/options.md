@@ -10,6 +10,9 @@ pagurus [options] [Dockerfile...]
 `pagurus --help` prints a shorter version of this page. You can give the options that are marked with "Repeat"
 more than once.
 
+`pagurus update` gets the newest version, and `pagurus update --check` only says whether there is one.
+[Install](install.mdx#update-it) has more about it.
+
 ## Files
 
 | Option | What it does |

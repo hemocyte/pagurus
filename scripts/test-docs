@@ -117,12 +117,13 @@ def check_examples(here):
     expect("the comments in in-a-dockerfile.md", hidden & set(codes(run(here, "--no-color", "comments")[1])), set())
     expect("the comments with --disable-ignore-pragma", hidden - set(codes(run(here, "--no-color", "--disable-ignore-pragma", "comments")[1])), set())
 
-    # Every other command line is one that Pagurus accepts.
+    # Every other command line is one that Pagurus accepts. scripts/test-install tries `pagurus update`,
+    # which needs a release.
     (here / "services/web").mkdir(parents=True)
     (here / "services/web/Dockerfile").write_text(dockerfile)
     for file in sorted((ROOT / "docs/site").glob("*.md*")):
         for line in "".join(blocks(file.read_text(), "sh")).splitlines():
-            if not line.startswith("pagurus "):
+            if not line.startswith("pagurus ") or line.startswith("pagurus update"):
                 continue
             (here / "home").mkdir(exist_ok=True)
             for folder in re.findall(r"> ~/(\S+)/", line):

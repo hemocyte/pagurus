@@ -2,11 +2,16 @@ Package {
     name: "pagurus"
     version: "0.1.4"
     entry: "pagurus.main"
-    caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
+    caps: [.Clock, .Env, .Fs, .Process, .Scheduler, .Stdio]
     deps: [
         Dep { name: "config", source: .Workspace },
         Dep { name: "dockerfile", source: .Workspace },
         Dep { name: "report", source: .Workspace },
         Dep { name: "rules", source: .Workspace },
+        Dep {
+            name: "update",
+            source: .Git { url: "https://github.com/hemocyte/plasma.git", tag: "update-v0.1.0", path: "packages/update" },
+            caps: [.Fs, .Process],
+        },
     ]
 }

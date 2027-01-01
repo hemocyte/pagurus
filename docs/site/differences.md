@@ -12,6 +12,7 @@ allows these differences:
 
 - `--help`, `--version` and the scripts for completion name Pagurus, which has a version number of its own. The
   reports still name hadolint, because other programs read that.
+- `pagurus update` [gets the newest version](install.mdx#update-it), unless there's a file called `update`.
 - hadolint crashes on a few Dockerfiles, such as one with `WORKDIR a`, and on config files that aren't UTF-8.
   Pagurus goes on.
 - The output is UTF-8 in every locale. hadolint stops at a character that the locale doesn't have.

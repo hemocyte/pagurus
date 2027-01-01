@@ -72,17 +72,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install Pagurus
-        working-directory: ${{ runner.temp }}
         run: |
-          version=0.1.4
-          name=pagurus-$version-linux-x64
-          curl -fLO "https://github.com/hemocyte/pagurus/releases/download/v$version/$name.tar.gz"
-          curl -fLO "https://github.com/hemocyte/pagurus/releases/download/v$version/SHA256SUMS"
-          sha256sum --check --ignore-missing SHA256SUMS
-          tar -xzf "$name.tar.gz"
-          sudo install "$name/pagurus" /usr/local/bin/
+          curl -fsSL https://hemocyte.github.io/pagurus/install.sh | sh -s -- --version 0.1.4
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: pagurus Dockerfile
 ```
 
-Other systems need the same commands. For GitLab, `--format gitlab_codeclimate` writes a report that merge requests
-can show.
+Other systems need the same first command, and `~/.local/bin` in the `PATH`. Without `--version`, a job gets
+the newest version, which can have new findings. For GitLab, `--format gitlab_codeclimate` writes a report that
+merge requests can show.
