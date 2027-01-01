@@ -32,10 +32,10 @@ pub fn Value.type_name(v: Value) -> str {
 
 /// A file with one document that has no mistakes in it, or what's wrong with it.
 pub fn read_document(bytes: [u8]) -> Result<yaml.Doc, str> {
-    let options = yaml.Options { allow_duplicate_keys: false, validate_aliases: true }
+    let options = yaml.Options { allow_duplicate_keys: false, validate_aliases: true, documents: .Stream }
     let text = to_utf8(bytes)?
     if bad_directive(std.text.from_utf8_lossy(text)) is .Some(line) { return .Err("invalid directive: $line") }
-    match move (try yaml.parse_all_bytes_with(text, options)) {
+    match move (try yaml.Doc.parse(text, options)) {
         .Ok(doc) => {
             if doc.doc_count() == 0 { return .Err("empty YAML stream") }
             if doc.doc_count() > 1 { return .Err("unexpected multiple YAML documents") }
@@ -122,11 +122,8 @@ priv fn tag_of(doc: yaml.Doc, id: yaml.NodeId) -> str {
 priv fn plain_tag(tag: str, kind: str) -> bool { tag.is_empty() || tag == "!" || tag == "!!$kind" }
 
 priv fn scalar_at(doc: yaml.Doc, id: yaml.NodeId, tag: str) -> Result<Value, str> {
-    let text = std.text.from_utf8_lossy(doc.as_bytes(id))
-    let style = doc.scalar_style(id)
-    // Blood: hemocyte/.github#23. YAML has byte order marks only at the start of a document and in quotes.
-    if text.contains("\u{feff}") && !(style is .Single) && !(style is .Double) { return .Err("unexpected byte order mark") }
-    let quoted = !(style is .Plain)
+    let text = std.text.from_utf8_lossy(doc.as_bytes(id) ?? [])
+    let quoted = !(doc.scalar_style(id) is .Plain)
     if tag == "!" || tag == "!!str" || (tag.is_empty() && quoted) { return .Ok(.Text(text)) }
     let known: Vec<str> = ["!!null", "!!bool", "!!int", "!!float"]
     if !tag.is_empty() && !known.contains(tag) { return .Ok(.Unknown(tag.clone())) }
@@ -150,4 +147,13 @@ priv fn only_has(text: str, digits: str) -> bool {
         if !std.bytes.of_str(digits).contains(c) { return false }
     }
     !text.is_empty()
+}
+
+test "a byte order mark is only allowed at the start of a document and in quotes" {
+    assert read_document(std.bytes.of_str("\u{feff}a: b")) is .Ok(_)
+    assert read_document(std.bytes.of_str("a: '\u{feff}b'")) is .Ok(_)
+    assert read_document(std.bytes.of_str("a: \"\u{feff}b\"")) is .Ok(_)
+    for text in ["a: \u{feff}b", "a: b\u{feff}", "a\u{feff}: b", "a: |\n  b\u{feff}", "a: &x\u{feff} b", "a: b # \u{feff}"] {
+        assert read_document(std.bytes.of_str(text)) is .Err(_)
+    }
 }

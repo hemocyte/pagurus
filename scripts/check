@@ -50,7 +50,7 @@ def main():
     parser.add_argument("--more", type=int, default=0, metavar="N")
     options = parser.parse_args()
     if not shutil.which("blood", path=ENV["PATH"]):
-        sys.exit("check: Blood 0.0.28 is needed, and `blood` is not in PATH or ~/.blood/bin")
+        sys.exit("check: Blood 0.0.30 is needed, and `blood` is not in PATH or ~/.blood/bin")
     LOG.mkdir(parents=True, exist_ok=True)
     # Everything else needs these, which don't need each other.
     ready = together(

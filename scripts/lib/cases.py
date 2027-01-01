@@ -247,6 +247,9 @@ CONFIGS = [
     b"{\"no-fail\":true}", b"{\"no-fail\": true,}", b"{\"ignored\":[\"DL3008\",\"DL3015\"]}", b"{ignored: [DL3008], no-fail}", b"a: |\n  x\n y\nno-fail: true\n", b"a: |2\n   x\nno-fail: true\n", b"a: >\n x\n\n y\nno-fail: true\n",
     b"a: \"x\n  y\"\nno-fail: true\n", b"a: \"\\u00e9\\n\\t\\0\"\nno-fail: true\n", b"a: \"\\ud83d\"\nno-fail: true\n", b"a: ''''\nno-fail: true\n", b"\n\n  no-fail: true\n", b"  no-fail: true\n no-color: true\n", b"no-fail: true\n  \n\t\n",
     b"a: \x01\nno-fail: true\n", b"a: \x7f\nno-fail: true\n", b"a: \xc2\x85\nno-fail: true\n", "a: \u2028\nno-fail: true\n".encode(), "a: é😀\nno-fail: true\n".encode(), "no-fail: true\n".encode("utf-16"), "no-fail: true\n".encode("utf-16-be"),
+    # A byte order mark is only allowed at the start of a document and in quotes.
+    *(x.replace("^", "\ufeff").encode() for x in ("no-fail: ^true\n", "a: b^\nno-fail: true\n", "a: '^b'\nno-fail: true\n", "a: \"^b\"\nno-fail: true\n",
+                                                 "a: |\n  ^b\nno-fail: true\n", "a: &x^ b\nno-fail: true\n", "no-fail: true # ^\n", "# ^\nno-fail: true\n")),
     b"no-fail: true\0\n", b"a: " + b"[" * 8 + b"]" * 8 + b"\nno-fail: true\n", b"a:\n" + b"".join(b" " * i + b"- \n" for i in range(3)), CONFIG,
 ]
 
