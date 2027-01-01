@@ -3,5 +3,5 @@ Package {
     version: "0.1.4"
     entry: "probe.main"
     caps: [.Stdio]
-    deps: [Dep { name: "shell", source: .Git { url: "https://github.com/hemocyte/limulus.git", tag: "v0.1.2", path: "packages/shell" } }]
+    deps: [Dep { name: "shell", source: .Git { url: "https://github.com/hemocyte/limulus.git", tag: "v0.1.4", path: "packages/shell" } }]
 }
