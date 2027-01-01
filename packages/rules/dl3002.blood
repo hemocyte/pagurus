@@ -83,13 +83,13 @@ priv fn expand(env: Map<str, str>, text: str) -> str {
 }
 
 priv fn is_name_char(c: u32) -> bool {
-    c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+    c == '_' || is_ascii_letter(c) || is_digit(c)
 }
 
 priv fn is_variable_name(name: str) -> bool {
     let first = true
     for c: u32 in name.chars() {
-        if !is_name_char(c) || (first && c >= '0' && c <= '9') { return false }
+        if !is_name_char(c) || (first && is_digit(c)) { return false }
         first = false
     }
     !first

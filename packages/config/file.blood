@@ -29,7 +29,7 @@ pub fn find_file() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
 }
 
 /// Whether there's something else than a directory, which can be at the end of a link.
-priv fn is_file(path: str) -> bool needs { std.sys.Fs } {
+pub fn is_file(path: str) -> bool needs { std.sys.Fs } {
     match try std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) {
         .Ok(stat) => !(stat.kind is .Dir)
         .Err(_) => false

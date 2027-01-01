@@ -368,10 +368,6 @@ def finding(value):
 
 # What the specs call. Each assertion evaluates to a line of Blood.
 
-class Group(list):
-    pass
-
-
 def flatten(value):
     if isinstance(value, list):
         return [x for v in value for x in flatten(v)]
@@ -495,10 +491,6 @@ def distinct_formats(env):
         f"check_distinct(.{FORMATS[a.name]}, .{FORMATS[b.name]}, {many(failures, finding)})"
 
 
-def apply_partial(default):
-    return lambda config: ("applied", config)
-
-
 def with_env(name):
     def value(v):
         return lambda test: [("environment-group", [(name, v)], test)]
@@ -530,7 +522,7 @@ BUILTINS = {
     "getConfigFromEnvironment": ("environment",), "expectedValueVarEmptyString": Con("Just", [Con("True")]),
     "withJustEnv": with_env, "withoutAll": lambda test: [("environment-group", [], test)],
     "parseYaml": lambda xs: ("file", xs), "shouldBe": should_be,
-    "applyPartialConfiguration": lambda d: apply_partial(d),
+    "applyPartialConfiguration": lambda default: lambda config: ("applied", config),
     "checkCommandline": command_line, "checkCommandlineFail": lambda args: f"check_command_line_refused({many(args)})",
     "assertFormatter": implicit(formatted), "assertFormatterJson": implicit(formatted),
     "assertNoDuplicateFormat": implicit(duplicate_format), "assertDistinctFormatsEmit": implicit(distinct_formats),

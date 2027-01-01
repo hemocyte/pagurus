@@ -17,7 +17,7 @@ priv fn heredoc_shell(text: str) -> Option<(str, Vec<str>)> {
 priv fn heredoc_program(text: str) -> Option<(str, u64)> {
     let end = text.find_sub_in(0, text.len(), "\n")?
     if end + 1 == text.len() { return .None }
-    let line = strip(text[..end])
+    let line = dockerfile.trim(text[..end])
     let shell = base_name(line)
     if is_any_of(shell, ["bash", "sh", "dash", "ash", "zsh", "ksh"]) { .Some((shell.to_owned(), end + 1)) } else { .None }
 }

@@ -7,14 +7,5 @@ pub fn dl4004(d: Dockerfile) -> Vec<Finding> {
         severity: .Error,
         message: "Multiple `ENTRYPOINT` instructions found. If you list more than one `ENTRYPOINT` then only the last `ENTRYPOINT` will take effect",
     }
-    let seen = false
-    let out: Vec<Finding> = []
-    for s in d.steps {
-        if s.instruction is .From(_) { seen = false }
-        if s.instruction is .Entrypoint(_) {
-            if seen { out.push(problem.at(s.line)) }
-            seen = true
-        }
-    }
-    out
+    repeated(d.steps, problem) { i => i is .Entrypoint(_) }
 }

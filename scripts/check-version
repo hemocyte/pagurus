@@ -20,7 +20,7 @@ for path, version in limulus:
     if version != limulus[0][1]:
         print(f"{path} has Limulus {version}, and {limulus[0][0]} has {limulus[0][1]}")
         wrong.append((path, version))
-toolchain = re.search(r'toolchain: "(.*?)"', (versions.ROOT / "workspace.blood").read_text())[1]
+toolchain = versions.toolchain()
 # docs/site/speed.mdx says what was measured, which may be older.
 pages = [path.relative_to(versions.ROOT) for path in sorted((versions.ROOT / "docs/site").rglob("*.md*")) if path.name != "speed.mdx"]
 for name in pathlib.Path("CONTRIBUTING.md"), pathlib.Path("README.md"), *pages:

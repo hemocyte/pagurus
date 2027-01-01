@@ -37,3 +37,8 @@ def limulus():
         if "limulus.git" in block:
             found += [(lock, tag) for tag in re.findall(r'(?:version: "|refs/tags/v)(.*?)"', block)]
     return [(path.relative_to(ROOT), version) for path, version in found]
+
+
+def toolchain():
+    """The version of Blood that Pagurus is built with."""
+    return re.search(r'toolchain: "(.*?)"', (ROOT / "workspace.blood").read_text())[1]

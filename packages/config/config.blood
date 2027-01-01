@@ -107,11 +107,9 @@ priv fn joined<T: std.Clone>(first: Vec<T>, second: Vec<T>) -> Vec<T> {
 
 /// A set, as a sorted list.
 pub fn sorted(names: Vec<str>) -> Vec<str> {
-    let out: Vec<str> = []
-    for name in names {
-        if !out.contains(name) { out.push(name.clone()) }
-    }
+    let out = names.clone()
     out.sort()
+    out.dedup()
     out
 }
 

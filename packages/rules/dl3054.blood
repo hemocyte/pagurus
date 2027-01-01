@@ -16,7 +16,7 @@ priv fn without_trailing_space(text: str) -> str {
     let at: u64 = 0
     for c: u32 in text.chars() {
         at += std.text.from_scalar(c).len()
-        if !is_space(c) { end = at }
+        if !dockerfile.is_space(c) { end = at }
     }
     text[..end]
 }
