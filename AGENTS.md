@@ -7,8 +7,8 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first. It has the commands, the packages
 - hadolint 2.17.0 is right. If Pagurus differs, Pagurus is wrong until you've proved otherwise.
 - Never weaken or skip a test, special-case an input, or widen `docs/known-differences.toml` just to pass.
 - Never build or run a Dockerfile from `.tools/corpus`, or a script in one.
-- Pagurus starts no other program. No package may have the capability `.Process`, and only `pagurus` reads and
-  writes files.
+- Pagurus starts no other program, except for `pagurus update`. Only the package `pagurus` may have the
+  capability `.Process`, and only it reads and writes files.
 - A mistake in an `SC` finding may be one in Limulus. Fix it there and not with a special case here.
 - `scripts/check --quick` is enough before you open a pull request. CI does the full check every night and for
   each release.

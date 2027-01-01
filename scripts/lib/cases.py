@@ -11,7 +11,7 @@ CMD ls
 GOOD = b"FROM debian:12\nUSER 1000:1000\n"
 BROKEN = b"FROM debian\nRUNN x\n"
 FILES = {"Dockerfile": SAMPLE, "good": GOOD, "broken": BROKEN, "-dash": GOOD, "with space": GOOD, "dir/Dockerfile": SAMPLE,
-         "empty": b""}
+         "empty": b"", "update": SAMPLE}
 
 COMMAND_LINES = """
 
@@ -23,6 +23,10 @@ good
 broken
 good broken Dockerfile
 Dockerfile Dockerfile
+update
+update --check
+update -f json
+good update
 empty
 dir
 nonexist
@@ -327,6 +331,9 @@ def cases(Case, rng, changes=900):
     for line in COMMAND_LINES[1:].split("\n")[:-1]:
         args = line.split()
         out.append(Case(f"command line: {line}", args, extra, stdin=SAMPLE))
+    # Without the file, it's a command of Pagurus. Nothing is in `PATH`, so that it can't ask GitHub.
+    for args in ["update"], ["update", "--check"]:
+        out.append(Case(f"no file called update: {args}", args, {"Dockerfile": SAMPLE}, {"PATH": ""}))
     out.append(Case("a name with a space", ["with space"], extra))
     out.append(Case("an empty argument", [""], extra))
     out.append(Case("empty arguments", ["Dockerfile", ""], extra))

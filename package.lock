@@ -37,6 +37,15 @@ Lock {
       path: "packages/posix_regex"
     }
     LockedDep {
+      name: "semver"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.28"
+      commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
+      hash: "blake3:9376a67fa4ddf15279e2fbe4e1d33119366b8a248887502738dc032f835781f7"
+      path: "pkg/semver"
+    }
+    LockedDep {
       name: "shell"
       url: "https://github.com/hemocyte/limulus.git"
       version: "0.1.4"
@@ -47,6 +56,15 @@ Lock {
       deps: ["posix_regex", "unicode"]
     }
     LockedDep {
+      name: "tar"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.28"
+      commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
+      hash: "blake3:185f5ca0d65958ea15a82a1d455f2139731c87d75ad0ab2afc330c512b15ba69"
+      path: "pkg/tar"
+    }
+    LockedDep {
       name: "unicode"
       url: "https://github.com/hemocyte/limulus.git"
       version: "0.1.4"
@@ -54,6 +72,17 @@ Lock {
       commit: "863b56ed69f70a86501ee740c933a3491fc9b1bf"
       hash: "blake3:c4df66b50ed03ada294287299acf368911441a243bdebecb4121b23288f31cb1"
       path: "packages/unicode"
+    }
+    LockedDep {
+      name: "update"
+      url: "https://github.com/hemocyte/plasma.git"
+      version: "0.1.0"
+      ref: "refs/tags/update-v0.1.0"
+      commit: "281176baa1c9a607fac4a73df3bbdc06bc2ca463"
+      hash: "blake3:4eb6a0fefaa2b99d55f95998d8e6023ba6306d8ffdde477c18e8b528d8780b99"
+      path: "packages/update"
+      deps: ["semver", "tar"]
+      caps: [.Fs, .Process]
     }
     LockedDep {
       name: "verify"

@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Tries docs/site/install.sh, `pagurus update` and `pagurus update --check` with build/pagurus and a made-up
+release. A program called `curl` stands in for the real one, so this needs no network."""
+import hashlib, io, os, pathlib, subprocess, sys, tarfile, tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts/lib"))
+import versions
+
+PAGURUS = ROOT / "build/pagurus"
+INSTALLER = ROOT / "docs/site/install.sh"
+NEWEST, OLDER = "99.0.0", "98.0.0"
+PLATFORMS = ("linux-x64", "linux-arm64", "macos-arm64")
+# Knows the addresses that GitHub has for the releases in $RELEASES, and fails for any other, as curl does.
+CURL = """#!/bin/sh
+output= head= address=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --output) output=$2; shift ;;
+    --head) head=1 ;;
+    https://*) address=$1 ;;
+  esac
+  shift
+done
+at=https://github.com/hemocyte/pagurus/releases
+[ -d "$RELEASES" ] || { echo "curl: (6) Could not resolve host: github.com" >&2; exit 6; }
+if [ -n "$head" ] && [ "$address" = "$at/latest" ]; then printf %s "$at/tag/v$(cat "$RELEASES/latest")"; exit; fi
+file=$RELEASES/${address#"$at/download/"}
+[ -f "$file" ] || { echo "curl: (22) The requested URL returned error: 404" >&2; exit 22; }
+if [ -n "$output" ]; then cat "$file" > "$output"; else cat "$file"; fi
+"""
+failed = []
+
+
+def expect(name, got, wanted):
+    if got != wanted:
+        failed.append(name)
+        print(f"failed: {name}\n  wanted: {wanted!r}\n  got:    {got!r}")
+
+
+def program(version):
+    """Stands for the program of a release."""
+    return f'#!/bin/sh\necho "version: {version}"\n'.encode()
+
+
+def release(place, version, content):
+    folder = place / f"v{version}"
+    folder.mkdir(parents=True)
+    sums = ""
+    for platform in PLATFORMS:
+        name = f"pagurus-{version}-{platform}"
+        with tarfile.open(folder / f"{name}.tar.gz", "w:gz") as archive:
+            for file, data, mode in (("LICENSE", b"text\n", 0o644), ("pagurus", content, 0o755)):
+                info = tarfile.TarInfo(f"{name}/{file}")
+                info.size, info.mode = len(data), mode
+                archive.addfile(info, io.BytesIO(data))
+        sums += f"{hashlib.sha256((folder / f'{name}.tar.gz').read_bytes()).hexdigest()}  {name}.tar.gz\n"
+    (folder / "SHA256SUMS").write_text(sums)
+    (place / "latest").write_text(version)
+
+
+class Place:
+    """A new folder with its own home, releases and `curl`."""
+
+    def __init__(self, here):
+        self.here = here
+        self.bin, self.releases = here / "home/.local/bin", here / "releases"
+        (here / "home").mkdir()
+        (here / "tools").mkdir()
+        (here / "tools/curl").write_text(CURL)
+        (here / "tools/curl").chmod(0o755)
+        self.env = {"PATH": f"{here}/tools:/usr/bin:/bin", "HOME": str(here / "home"), "RELEASES": str(self.releases), "LC_ALL": "C"}
+        release(self.releases, OLDER, program(OLDER))
+        release(self.releases, NEWEST, program(NEWEST))
+
+    def run(self, *command, cwd=None, stdin=b"", **env):
+        done = subprocess.run(command, cwd=cwd or self.here / "home", env={**self.env, **env}, input=stdin, capture_output=True, timeout=60)
+        return done.returncode, done.stdout.decode(), done.stderr.decode()
+
+    def install(self, *options, **env):
+        """As in the documentation, where the shell reads the script from a pipe."""
+        return self.run("sh", "-s", "--", *options, stdin=INSTALLER.read_bytes(), **env)
+
+    def break_sums(self, version):
+        sums = self.releases / f"v{version}/SHA256SUMS"
+        sums.write_text("".join(f"{'0' * 64}  {line.split()[1]}\n" for line in sums.read_text().splitlines()))
+
+
+def has(name, result, status, *texts):
+    """Whether the status is right, and each text is somewhere in the output."""
+    expect(f"{name}: the exit status", result[0], status)
+    for text in texts:
+        if text not in result[1] + result[2]:
+            failed.append(name)
+            print(f"failed: {name}\n  no {text!r} in: {result!r}")
+
+
+def install(place):
+    found = place.install()
+    has("install.sh", found, 0, f"Installed Pagurus {NEWEST} as {place.bin}/pagurus\n", f'export PATH="{place.bin}:$PATH"')
+    expect("install.sh: the program", (place.bin / "pagurus").read_bytes(), program(NEWEST))
+    expect("install.sh: its permissions", oct((place.bin / "pagurus").stat().st_mode & 0o777), "0o755")
+    expect("install.sh: nothing else in the folder", [p.name for p in place.bin.iterdir()], ["pagurus"])
+
+    found = place.install("--version", f"v{OLDER}", "--to", "with space", PATH=f"{place.here}/home/with space:{place.env['PATH']}")
+    expect("install.sh --version --to", found, (0, f"Installed Pagurus {OLDER} as {place.here}/home/with space/pagurus\n", ""))
+    expect("install.sh --version: the program", (place.here / "home/with space/pagurus").read_bytes(), program(OLDER))
+
+    has("install.sh with a version that isn't there", place.install("--version", "1.2.3"), 1, "couldn't get Pagurus 1.2.3")
+    has("install.sh with a wrong version", place.install("--version", "../x"), 1, "isn't a version")
+    has("install.sh with a wrong option", place.install("--nonsense"), 1, "there's no option --nonsense")
+    has("install.sh without the network", place.install(RELEASES="/nowhere"), 1, "couldn't ask GitHub")
+    place.break_sums(OLDER)
+    has("install.sh with a wrong checksum", place.install("--version", OLDER), 1, "is wrong, so nothing was installed")
+    expect("install.sh: the program after all that", (place.bin / "pagurus").read_bytes(), program(NEWEST))
+
+    # Only a part of it, as after a lost connection.
+    script = INSTALLER.read_bytes()
+    (place.bin / "pagurus").unlink()
+    for part in range(1, 10):
+        place.run("sh", stdin=script[: len(script) * part // 10])
+    expect("install.sh after a lost connection", list(place.bin.iterdir()), [])
+
+
+def update(place):
+    own, current = PAGURUS.read_bytes(), versions.current()
+    pagurus = place.bin / "pagurus"
+    place.bin.mkdir(parents=True)
+    pagurus.write_bytes(own)
+    pagurus.chmod(0o700)
+    available = f"Pagurus {NEWEST} is available. You have {current}.\n"
+    expect("update --check", place.run(pagurus, "update", "--check"), (1, available, ""))
+    # The settings for checking Dockerfiles have nothing to do with it.
+    expect("update --check with HADOLINT_VERBOSE", place.run(pagurus, "update", "--check", HADOLINT_VERBOSE="1"), (1, available, ""))
+    for command in ("update", "--check"), ("update",):
+        has(f"{' '.join(command)} without the network", place.run(pagurus, *command, RELEASES="/nowhere"), 2, "pagurus: ")
+    place.break_sums(NEWEST)
+    has("update with a wrong checksum", place.run(pagurus, "update"), 2, "Nothing has changed.")
+    expect("update: the program after all that", pagurus.read_bytes() == own, True)
+
+    # hadolint has no commands, so a Dockerfile with that name wins, also through a link. A folder isn't one.
+    folder = place.here / "project"
+    folder.mkdir()
+    (folder / "real").write_text("FROM debian\n")
+    (folder / "update").symlink_to("real")
+    has("a file called update", place.run(pagurus, "update", cwd=folder), 1, "DL3006")
+    has("a file called update, and --check", place.run(pagurus, "update", "--check", cwd=folder), 1, "Invalid option `--check'")
+    (folder / "update").unlink()
+    (folder / "update").mkdir()
+    expect("a folder called update", place.run(pagurus, "update", "--check", cwd=folder), (1, available, ""))
+    has("another word after update", place.run(pagurus, "update", "--nonsense"), 1, "Invalid option `--nonsense'")
+
+    (place.releases / "latest").write_text(current)
+    for command in ("update", "--check"), ("update",):
+        expect(f"{' '.join(command)} with the newest version", place.run(pagurus, *command), (0, f"Pagurus {current} is the newest version.\n", ""))
+    (place.releases / "latest").write_text("0.0.1")
+    has("update with an older release", place.run(pagurus, "update"), 0, f"You have Pagurus {current}. The newest release is 0.0.1.")
+    expect("update: the program is still the same", pagurus.read_bytes() == own, True)
+
+    release(place.releases, "99.0.1", program("99.0.1"))
+    expect("update", place.run(pagurus, "update"), (0, f"Updated Pagurus from {current} to 99.0.1.\n", ""))
+    expect("update: the new program", pagurus.read_bytes(), program("99.0.1"))
+    expect("update: its permissions", oct(pagurus.stat().st_mode & 0o777), "0o700")
+    expect("update: nothing else in the folder", [p.name for p in place.bin.iterdir()], ["pagurus"])
+
+
+def refused(place):
+    pagurus = place.bin / "pagurus"
+    place.bin.mkdir(parents=True)
+    pagurus.write_bytes(PAGURUS.read_bytes())
+    pagurus.chmod(0o755)
+    place.bin.chmod(0o555)
+    has("update in a folder that you can't change", place.run(pagurus, "update"), 2, "you may not change files there. Nothing has changed.")
+    has("install.sh in a folder that you can't change", place.install(), 1, "you may not change files in")
+    place.bin.chmod(0o755)
+
+
+tests = [install, update]
+# For root, no folder is like that.
+if os.geteuid() != 0:
+    tests.append(refused)
+for test in tests:
+    with tempfile.TemporaryDirectory(prefix="pagurus-") as name:
+        test(Place(pathlib.Path(name).resolve()))
+print(f"{len(failed)} parts of installing and updating are wrong" if failed else "installing and updating works")
+sys.exit(1 if failed else 0)

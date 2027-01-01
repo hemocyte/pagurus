@@ -4,8 +4,8 @@ Please report a security problem
 [in private on GitHub](https://github.com/hemocyte/pagurus/security/advisories/new), not in an issue.
 Include a Dockerfile or command that shows it. Fixes go into the newest version only.
 
-Pagurus reads Dockerfiles that may come from anyone. It never builds or runs them, it starts no other program,
-and it should finish for any input without crashing. These are examples of security problems:
+Pagurus reads Dockerfiles that may come from anyone. It never builds or runs them, it starts no other program for
+them, and it should finish for any input without crashing. Only `pagurus update` starts others, such as `curl`. These are examples of security problems:
 
 - a Dockerfile that makes it crash, or use far more time or memory than others of its size
 - reading or writing a file that hadolint wouldn't with the same options

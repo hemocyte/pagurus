@@ -26,12 +26,23 @@ when.pagurus = { stdout = '^Pagurus \d+\.\d+\.\d+\n$' }
 id = "help"
 title = "`--help` names Pagurus"
 cause = "It's the name of the program. It's one letter shorter, so some lines break in another place."
-evidence = "`diff <(hadolint --help) <(pagurus --help)` has only the names, the title and those lines. The descriptions of hadolint, wrapped again with the other name, have to be the same."
+evidence = "`diff <(hadolint --help) <(pagurus --help)` has only the names, the title, those lines and the part about `pagurus update`. The descriptions of hadolint, wrapped again with the other name, have to be the same."
 when.only = ["stdout"]
 when.hadolint = { stdout = '^hadolint - Dockerfile Linter written in Haskell\n' }
 when.pagurus = { stdout = '^pagurus - Dockerfile linter, a port of hadolint\n' }
-when.apart_from = '\A.*\n'
+when.apart_from = '\A.*\n|\nUpdate: pagurus update \[--check\]\n.*\n\Z'
 when.wrap = 53
+
+[[difference]]
+id = "update"
+title = "`pagurus update` gets the newest version"
+cause = """
+hadolint has no commands, so `update` is the name of a Dockerfile there. It's that in Pagurus too, if there is
+one. Without one, `pagurus update` and `pagurus update --check` are about the newest version."""
+evidence = "In an empty folder, `hadolint update` ends with `update: openBinaryFile: does not exist`, and `hadolint update --check` with ``Invalid option `--check'``."
+when.args = '^update( --check)?$'
+when.hadolint = { exit = '^1$', stdout = '^$', stderr = "update: .*does not exist|^Invalid option `--check'" }
+when.pagurus = { exit = '^[012]$', stdout = '^(Pagurus .* (is the newest version|is available)|You have Pagurus |Updated Pagurus |$)', stderr = '^$|^pagurus: (An update needs curl, which isn.t installed\.|.* Nothing has changed\.)\n$' }
 
 [[difference]]
 id = "completion-script"

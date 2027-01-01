@@ -21,3 +21,9 @@ pagurus --failure-threshold error Dockerfile
 
 With the format `codeclimate` or `codacy` or the option `--no-fail`, the status is 0 for any Dockerfile that can
 be read.
+
+## `pagurus update`
+
+`pagurus update` ends with 0 if it updated Pagurus or had nothing to do, and with 2 if it failed.
+`pagurus update --check` ends with 0 if you have the newest version, 1 if there's a newer one, and 2 if it
+couldn't find out.

@@ -43,7 +43,13 @@ hadolint, [known-differences.toml](known-differences.toml) has the details.
 
 - **One program.** Pagurus once started the program `shellcheck` for every script. Checking them in the same
   process takes a fraction of the time, and there's nothing else to install and no version to get wrong.
-  No package has the capability `.Process`, so Blood refuses code that would start a program.
+  Only `pagurus` has the capability `.Process`, for `pagurus update`. Blood refuses code in the other packages
+  that would start a program.
+- **`pagurus update` is a command only without a file called `update`.** So a command line that works with
+  hadolint still does the same. The command is in the package `update` of
+  [plasma](https://github.com/hemocyte/plasma), which our other programs share. It starts `curl` for the
+  downloads, so Pagurus has no TLS of its own. The names of the archives in a release can't change, because the
+  programs that people have look for them.
 - **The shell checks come from Limulus**, as a dependency at a tag and not as a copy. Fixes to a check then belong
   in one place. `rules` calls it directly, without a service between them, because there's no second way to
   check a script.

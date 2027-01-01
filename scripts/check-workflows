@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks the GitHub workflows with actionlint and zizmor, and the shell scripts of this repository
-# with ShellCheck, which actionlint also gives the scripts in the workflows.
+# and the installer with ShellCheck, which actionlint also gives the scripts in the workflows.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 if [ ! -x .tools/bin/zizmor ]; then
@@ -19,4 +19,5 @@ sed -i 's#uses: \$/#uses: ./#' "$work"/.github/workflows/*.yml
   -ignore 'unexpected key "queue" for "concurrency" section')
 .tools/bin/zizmor --quiet --offline --persona pedantic .github
 grep --recursive --files-with-matches --null '^#!/usr/bin/env bash' scripts | xargs -0 .tools/bin/shellcheck
+.tools/bin/shellcheck docs/site/install.sh
 echo "the workflows and scripts are fine"

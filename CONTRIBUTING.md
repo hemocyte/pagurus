@@ -89,8 +89,9 @@ Dockerfile ─► dockerfile ─► rules ─► report ─► standard output o
 | `scripts/check-version` | Whether all files have the same version, and all packages of Limulus come from one version |
 | `scripts/check-workflows` | actionlint and zizmor on the GitHub workflows, and ShellCheck on the shell scripts here |
 | `scripts/port-tests --check` | Whether the tests that are converted from hadolint's are up to date |
-| `scripts/test-program` | Whether the program works alone, with an empty `PATH`, and can't start other programs |
+| `scripts/test-program` | Whether the program works alone, with an empty `PATH`, and only `pagurus update` can start other programs |
 | `scripts/test-docs` | Whether the README and `docs/site` list every option, format, variable and setting, and whether their examples are right |
+| `scripts/test-install` | The installer, `pagurus update` and `pagurus update --check`, with a made-up release and without the network |
 | `scripts/test-limits` | Extremely nested and long Dockerfiles |
 | `scripts/test-clone` | Builds a new clone with an empty Blood cache. It takes the last commit, so commit first. |
 | `scripts/compare` | Compares with hadolint on the corpus, `--held-out` also on the files that are set aside, `--mutate N` on random changes, `--cases` on command lines, config files and environments |
