@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.1](https://github.com/hemocyte/pagurus/compare/v0.2.0...v0.2.1) (2027-01-01)
+<!-- birgus: 1cdfa4ab48b564f13afe56620e9ed9188263af40 -->
+
+### Bug Fixes
+
+* refuse a config file with a byte order mark in a comment or name, and move to Blood 0.0.30 ([#28](https://github.com/hemocyte/pagurus/issues/28)) ([3d945c3](https://github.com/hemocyte/pagurus/commit/3d945c3cc620761c98806d13f6f34e9117f8be28))
+* don't crash on functions that call each other thousands of levels deep, with Limulus 0.3.0 ([#30](https://github.com/hemocyte/pagurus/issues/30)) ([b50d02b](https://github.com/hemocyte/pagurus/commit/b50d02b816344937c416183ddf8a9a8e97f5e7c3))
+* keep the old version if the new one doesn't work, and try again after a stalled download ([#31](https://github.com/hemocyte/pagurus/issues/31)) ([1cdfa4a](https://github.com/hemocyte/pagurus/commit/1cdfa4ab48b564f13afe56620e9ed9188263af40))
+
 ## [0.2.0](https://github.com/hemocyte/pagurus/compare/v0.1.4...v0.2.0) (2027-01-01)
 <!-- birgus: 9e9c2f496dbaeb1668816bf84b2618983747741d -->
 
