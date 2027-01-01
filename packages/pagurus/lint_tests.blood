@@ -63,3 +63,19 @@ test "many files at once stay in order, with mistakes and scripts nested too dee
         }
     }
 }
+
+test "each instruction keeps its own script in a file with many" {
+    // Enough for more than one thread. DL3004 is about `sudo`.
+    let text = "FROM a:1\n"
+    for i in 0..200 { text.push("RUN sudo /a/long/path/for/$i\nRUN true\nUSER u\nONBUILD RUN sudo /a/long/path/for/$i\n") }
+    provide { std.tasks.PoolTasks } {
+        let lines = [f.line for f in check(text, config.Partial {}).findings if f.code == "DL3004"]
+        lines.sort()
+        let wanted: Vec<u64> = []
+        for i in 0..200 {
+            wanted.push(4 * i + 2)
+            wanted.push(4 * i + 5)
+        }
+        assert lines == wanted
+    }
+}

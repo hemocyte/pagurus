@@ -22,10 +22,11 @@ pub struct Prepared {
     pub scripts: Vec<ShellScript>
 }
 
-pub fn prepare(move tree: Vec<dockerfile.Positioned>) -> Prepared {
-    let d = Dockerfile.read(move tree)
-    let scripts = scripts_of(d)
-    Prepared { dockerfile: d, scripts }
+/// `scripts` has what `script_in` read from each instruction.
+pub fn prepare(move tree: Vec<dockerfile.Positioned>, move scripts: Vec<Script>) -> Prepared {
+    let d = Dockerfile.new(move tree, move scripts)
+    let to_check = scripts_of(d)
+    Prepared { dockerfile: d, scripts: to_check }
 }
 
 /// What the rules find in a Dockerfile, given what `ShellScript.check` found in its scripts.

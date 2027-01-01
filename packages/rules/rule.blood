@@ -88,13 +88,17 @@ pub struct Dockerfile {
     priv programs: u64
 }
 
-pub fn Dockerfile.read(move tree: Vec<dockerfile.Positioned>) -> Dockerfile {
+/// `scripts` has what `script_in` read from each instruction.
+pub fn Dockerfile.new(move tree: Vec<dockerfile.Positioned>, move scripts: Vec<Script>) -> Dockerfile {
     let steps: Vec<Step> = Vec.with_capacity(tree.len())
     let triggers: Vec<Step> = []
     for p in move tree {
-        if p.instruction is .OnBuild(inner) { triggers.push(step(p.line, inner.clone())) }
         let dockerfile.Positioned { line, instruction } = move p
-        steps.push(step(line, move instruction))
+        let script = std.mem.take(mut scripts[steps.len()])
+        if instruction is .OnBuild(inner) {
+            triggers.push(Step { line, instruction: inner.clone(), script: std.mem.take(mut script) })
+        }
+        steps.push(Step { line, instruction, script })
     }
     let programs: u64 = 0
     for some in [steps.view_of(), triggers.view_of()] {
@@ -115,10 +119,10 @@ priv fn mark_of(name: str) -> u64 {
     one << ((first * 7 + last * 3 + name.len()) % 64)
 }
 
-priv fn step(line: u64, move instruction: dockerfile.Instruction) -> Step {
-    let text = script_of(instruction)
-    let script = if text.is_empty() { Script {} } else { Script.read(text) }
-    Step { line, instruction, script }
+/// Reads the script of an instruction, or of the one in an `ONBUILD`.
+pub fn script_in(instruction: dockerfile.Instruction) -> Script {
+    let text = if instruction is .OnBuild(inner) { script_of(inner) } else { script_of(instruction) }
+    if text.is_empty() { Script {} } else { Script.read(text) }
 }
 
 /// The script an instruction runs, or an empty text if it has none.

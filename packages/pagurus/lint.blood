@@ -22,7 +22,7 @@ priv const WORTH_THREADS: u64 = 16_384
 /// The same for scripts, which take longer.
 priv const SCRIPTS_WORTH_THREADS: u64 = 4096
 
-/// How many files a thread takes at a time.
+/// How many files or instructions a thread takes at a time.
 priv const BATCH: u64 = 4
 
 /// Checks Dockerfiles, on every processor when there's enough to do.
@@ -66,10 +66,16 @@ priv struct File {
     error: Option<dockerfile.ParseError>
 }
 
-priv fn read(s: Source) -> File {
+priv fn read(s: Source) -> File needs { std.tasks.Tasks } {
     match move dockerfile.parse(dockerfile.decode(s.bytes), s.source) {
-        .Ok(tree) => File { ready: rules.prepare(move tree), error: .None }
-        .Err(error) => File { ready: rules.prepare([]), error: .Some(move error) }
+        .Ok(tree) => {
+            let size: u64 = 0
+            for p in tree { size += rules.script_of(p.instruction).len() }
+            let batch = if size < SCRIPTS_WORTH_THREADS { std.num.max(tree.len(), 1) } else { BATCH }
+            let scripts = std.tasks.par_map_dynamic(tree.view_of(), batch, { p => rules.script_in(p.instruction) })
+            File { ready: rules.prepare(move tree, move scripts), error: .None }
+        }
+        .Err(error) => File { ready: rules.prepare([], []), error: .Some(move error) }
     }
 }
 
