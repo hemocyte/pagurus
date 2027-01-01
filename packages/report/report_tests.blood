@@ -32,6 +32,12 @@ test "formats have names" {
     assert Format.of_name("TTY") is .None
 }
 
+test "a mistake in a file is on one line, also when the name of the file has a line end" {
+    let broken = Checked { file: "a\nb", source: "a\nb", error: refused("RUNNN").error }
+    assert render(.Tty, [broken.clone()], options(true)).starts_with("a b:1:")
+    assert render(.Gnu, [broken], options(true)).starts_with("hadolint:a b:1:")
+}
+
 test "outputs pair up with formats" {
     assert outputs([], []) == [Output { path: "-", format: .Tty }]
     assert outputs(["a", "b"], [.Json])

@@ -148,6 +148,14 @@ pub struct RunFlags {
     pub network: Option<Network> = .None
 }
 
+/// Whether two instructions have the same flags. hadolint has a set of mounts, so their order doesn't count.
+pub fn RunFlags.same_as(a: RunFlags, b: RunFlags) -> bool {
+    a.security == b.security
+        && a.network == b.network
+        && a.mounts.len() == b.mounts.len()
+        && a.mounts.all({ m => b.mounts.contains(m) })
+}
+
 @derive(Copy, Eq, Show)
 pub enum Security {
     Insecure

@@ -9,16 +9,8 @@ priv fn lines(items: Vec<str>) -> str {
 
 priv fn parse_text(text: str) -> Result<Vec<Positioned>, ParseError> { parse(decode(std.bytes.of_str(text)), "<string>") }
 
-/// Upstream keeps mounts in a set, so their order doesn't count.
 priv fn same(a: Instruction, b: Instruction) -> bool {
-    if a is .Run(x) && b is .Run(y) {
-        if x.args != y.args || x.flags.security != y.flags.security || x.flags.network != y.flags.network { return false }
-        if x.flags.mounts.len() != y.flags.mounts.len() { return false }
-        for m in x.flags.mounts {
-            if !y.flags.mounts.contains(m) { return false }
-        }
-        return true
-    }
+    if a is .Run(x) && b is .Run(y) { return x.args == y.args && x.flags.same_as(y.flags) }
     a == b
 }
 
