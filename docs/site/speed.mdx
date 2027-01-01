@@ -9,48 +9,48 @@ takes, so shorter is better.
 {/* benchmark */}
 
 <Bars title="A typical Dockerfile, 47 lines and 7 RUN" rows={[
-  { name: "hadolint", value: 55.68, text: "55.7 ms" },
-  { name: "Pagurus", value: 1.73, text: "1.73 ms", main: true },
+  { name: "hadolint", value: 55.73, text: "55.7 ms" },
+  { name: "Pagurus", value: 1.74, text: "1.74 ms", main: true },
 ]} />
 
 <Bars title="The Dockerfile with the most scripts, 164 lines and 66 RUN" rows={[
-  { name: "hadolint, one processor", value: 481.44, text: "481 ms" },
-  { name: "Pagurus, one processor", value: 7.46, text: "7.46 ms", main: true },
-  { name: "hadolint, 6 processors", value: 524.2, text: "524 ms" },
+  { name: "hadolint, one processor", value: 481.5, text: "482 ms" },
+  { name: "Pagurus, one processor", value: 7.48, text: "7.48 ms", main: true },
+  { name: "hadolint, 6 processors", value: 524.61, text: "525 ms" },
   { name: "Pagurus, 6 processors", value: 3.55, text: "3.55 ms", main: true },
 ]} />
 
 <Bars title="131 Dockerfiles, 8,867 lines and 516 RUN" rows={[
-  { name: "hadolint, one processor", value: 5234.35, text: "5.23 s" },
-  { name: "Pagurus, one processor", value: 78.32, text: "78.3 ms", main: true },
-  { name: "hadolint, 6 processors", value: 1686.06, text: "1.69 s" },
-  { name: "Pagurus, 6 processors", value: 19, text: "19.0 ms", main: true },
+  { name: "hadolint, one processor", value: 5168.75, text: "5.17 s" },
+  { name: "Pagurus, one processor", value: 77.57, text: "77.6 ms", main: true },
+  { name: "hadolint, 6 processors", value: 1675.84, text: "1.68 s" },
+  { name: "Pagurus, 6 processors", value: 19.46, text: "19.5 ms", main: true },
 ]} />
 
 | Dockerfiles | | hadolint | Pagurus | Pagurus is |
 | --- | --- | ---: | ---: | ---: |
-| A small Dockerfile, 1 line and 0 `RUN` | Time | 3.09 ms | 0.66 ms | 4.7x faster |
-| | Processor time | 4.30 ms | 0.58 ms | 7.4x less |
-| | Memory | 30.3 MiB | 3.2 MiB | 9.5x less |
-| A typical Dockerfile, 47 lines and 7 `RUN` | Time | 55.7 ms | 1.73 ms | 32x faster |
-| | Processor time | 62.2 ms | 1.63 ms | 38x less |
-| | Memory | 48.1 MiB | 3.6 MiB | 14x less |
-| The Dockerfile with the most scripts, 164 lines and 66 `RUN` | Time, one processor | 481 ms | 7.46 ms | 65x faster |
-| | Processor time, one processor | 481 ms | 7.37 ms | 65x less |
-| | Memory, one processor | 50.3 MiB | 4.2 MiB | 12x less |
-| | Time, 6 processors | 524 ms | 3.55 ms | 148x faster |
-| | Processor time, 6 processors | 582 ms | 11.2 ms | 52x less |
-| | Memory, 6 processors | 49.9 MiB | 4.2 MiB | 12x less |
-| 131 Dockerfiles, 8,867 lines and 516 `RUN` | Time, one processor | 5.23 s | 78.3 ms | 67x faster |
-| | Processor time, one processor | 5.20 s | 78.2 ms | 67x less |
-| | Memory, one processor | 79.5 MiB | 8.3 MiB | 9.6x less |
-| | Time, 6 processors | 1.69 s | 19.0 ms | 89x faster |
-| | Processor time, 6 processors | 6.36 s | 92.0 ms | 69x less |
-| | Memory, 6 processors | 77.2 MiB | 8.3 MiB | 9.3x less |
+| A small Dockerfile, 1 line and 0 `RUN` | Time | 3.08 ms | 0.66 ms | 4.7x faster |
+| | Processor time | 4.28 ms | 0.58 ms | 7.3x less |
+| | Memory | 30.4 MiB | 3.2 MiB | 9.6x less |
+| A typical Dockerfile, 47 lines and 7 `RUN` | Time | 55.7 ms | 1.74 ms | 32x faster |
+| | Processor time | 62.2 ms | 1.64 ms | 38x less |
+| | Memory | 48.0 MiB | 3.6 MiB | 14x less |
+| The Dockerfile with the most scripts, 164 lines and 66 `RUN` | Time, one processor | 482 ms | 7.48 ms | 64x faster |
+| | Processor time, one processor | 481 ms | 7.39 ms | 65x less |
+| | Memory, one processor | 50.3 MiB | 4.1 MiB | 12x less |
+| | Time, 6 processors | 525 ms | 3.55 ms | 148x faster |
+| | Processor time, 6 processors | 582 ms | 11.1 ms | 52x less |
+| | Memory, 6 processors | 50.0 MiB | 4.1 MiB | 12x less |
+| 131 Dockerfiles, 8,867 lines and 516 `RUN` | Time, one processor | 5.17 s | 77.6 ms | 67x faster |
+| | Processor time, one processor | 5.14 s | 77.4 ms | 66x less |
+| | Memory, one processor | 76.7 MiB | 8.6 MiB | 9.0x less |
+| | Time, 6 processors | 1.68 s | 19.5 ms | 86x faster |
+| | Processor time, 6 processors | 6.34 s | 92.1 ms | 69x less |
+| | Memory, 6 processors | 77.6 MiB | 8.3 MiB | 9.3x less |
 | Size of the program | | 49.1 MiB | 3.6 MiB | 13x smaller |
 
-The small and the typical Dockerfile have too little to do for more than one processor. On one, Pagurus is 5.6 and 33 times as fast there.
-Checking 66 of the 131 one by one, also on one processor, was 5.5 to 48 times as fast with Pagurus, with a median of 26.
+The small and the typical Dockerfile have too little to do for more than one processor. On one, Pagurus is 5.5 and 33 times as fast there.
+Checking 66 of the 131 one by one, also on one processor, was 5.2 to 54 times as fast with Pagurus, with a median of 24.
 
 Measured on 2027-01-01 on an Intel Core i5-9500T with 6 cores and Ubuntu 26.04.1 LTS. hadolint is the official program of release 2.17.0, and Pagurus 0.2.1 was built with Blood 0.0.30 in the same way as the released programs. Both ran with `--no-color -f json`.
 

@@ -10,7 +10,9 @@ and the programs took turns. They had the same output for all 2,507 Dockerfiles 
 
 ## After 0.2.1
 
-Measured on 2027-01-01, with the 1,048 real Dockerfiles of the corpus. The noise was up to 1%.
+Measured on 2027-01-01, with the 1,048 real Dockerfiles of the corpus and `--no-color -f json`. Only builds of Pagurus
+took turns, and the noise was up to 1%. In `scripts/benchmark`, hadolint runs in between and empties the caches of the
+processor, so there each time is a little longer. It gives 13% less time for the typical one instead of 15%.
 
 | Dockerfiles | 0.2.1 | With the changes below |
 | --- | ---: | ---: |
