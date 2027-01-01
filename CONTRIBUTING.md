@@ -115,7 +115,12 @@ Dependabot doesn't know Blood's packages, so this is done by hand:
 4. Run `scripts/check`. If the new version follows a newer ShellCheck than the one in hadolint 2.17.0, the
    comparison fails. Then wait for a hadolint that has it too.
 
+`update` from [plasma](https://github.com/hemocyte/plasma) works the same way. Its tag is in
+[packages/pagurus/package.blood](packages/pagurus/package.blood), and `scripts/test-install` tests it.
+
 ## A newer hadolint
 
-Change the versions, commits and checksums in `scripts/setup`, run `scripts/port-tests`, which converts the new
-tests, and then `scripts/check`, which shows what differs.
+1. Change the versions, commits and checksums in `scripts/setup`, and run it.
+2. Change `HADOLINT_VERSION` in [packages/report/report.blood](packages/report/report.blood), which the reports name.
+3. Run `scripts/port-tests`, which converts the new tests, and then `scripts/check`, which shows what differs.
+4. Look for the old version in the README, `docs`, `AGENTS.md` and `.github/ISSUE_TEMPLATE`.

@@ -19,7 +19,7 @@ more than once.
 | --- | --- |
 | `-c`, `--config FILE` | Uses this [config file](config-file.md) |
 | `-o`, `--output FILE` | Writes the report to a file, or to standard output with `-`. Repeat it to go with each `--format` |
-| `--file-path-in-report PATH` | Names this path in the report instead of the real one. It works for `checkstyle`, `codeclimate`, `gitlab_codeclimate`, `junit` and `sonarqube`, and helps when Pagurus runs in a container |
+| `--file-path-in-report PATH` | Names this path in the report instead of the real one. It works for `checkstyle`, `codeclimate`, `gitlab_codeclimate`, `junit` and `sonarqube`, and helps when Pagurus runs in a container. If a file can't be parsed, the two for Code Climate still name the real path |
 
 ## Findings
 
@@ -44,7 +44,7 @@ more than once.
 
 | Option | What it does |
 | --- | --- |
-| `-t`, `--failure-threshold LEVEL` | Fails only for findings of this level or higher. It's `error`, `warning`, `info`, `style`, `ignore` or `none`, and `info` by default |
+| `-t`, `--failure-threshold LEVEL` | Fails only for findings of this level or higher. It's `error`, `warning`, `info`, `style`, `ignore` or `none`, and `info` by default. With the last three, any finding fails |
 | `--no-fail` | Doesn't fail because of findings |
 
 [Exit status](exit-status.md) has more.

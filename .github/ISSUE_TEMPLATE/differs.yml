@@ -4,7 +4,7 @@ body:
   - type: markdown
     attributes:
       value: >-
-        Some differences are [on purpose](https://github.com/hemocyte/pagurus#differences-from-hadolint).
+        Some differences are [on purpose](https://hemocyte.github.io/pagurus/differences/).
         Compare with hadolint 2.17.0, since other versions differ from it too. If you aren't sure whether an
         `SC` finding belongs here or in [Limulus](https://github.com/hemocyte/limulus), report it here.
   - type: textarea

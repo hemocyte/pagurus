@@ -5,7 +5,7 @@ description: Finds mistakes and bad practices in Dockerfiles, and in the shell s
 
 Pagurus is a port of [hadolint](https://github.com/hadolint/hadolint) 2.17.0 to
 [Blood](https://blood-lang.org). It gives the same findings, in the same formats, with the same options, in a
-[fraction of the time and memory](speed.md).
+[fraction of the time and memory](speed.mdx).
 
 A Dockerfile such as this one
 
@@ -26,7 +26,7 @@ Dockerfile:4 DL3016 warning: Pin versions in npm. Instead of `npm install <packa
 Dockerfile:4 SC2086 info: Double quote to prevent globbing and word splitting.
 ```
 
-[Install it](install.md), and then see how to [use it](use.md).
+[Install it](install.mdx), and then see how to [use it](use.md).
 
 > [!NOTE]
 > Coming from hadolint? Your config files, `# hadolint` comments and `HADOLINT_` variables keep working. The

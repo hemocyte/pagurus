@@ -52,4 +52,8 @@ The command line wins over the config file, which wins over
 [environment variables](environment-variables.md).
 
 Lists from all three are added together. That's also so for `--ignore`, although `--help` says otherwise, as in
-hadolint.
+hadolint. Two kinds of lists can disagree with each other:
+
+- **The level of a rule.** The first of `ignore`, `error`, `warning`, `info` and `style` that names the rule counts,
+  wherever it is. So `--info DL3006` changes nothing if the config file has DL3006 under `error`.
+- **The format of a label.** The environment wins, then the config file, and then `--require-label`.

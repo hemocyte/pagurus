@@ -6,7 +6,7 @@ description: When Pagurus fails, for scripts and CI.
 | Exit status | Meaning |
 | ---: | --- |
 | 0 | No finding is as severe as the threshold |
-| 1 | There are such findings, a file couldn't be read or parsed, or the command line isn't right |
+| 1 | There are such findings, a file couldn't be read or parsed, a report couldn't be written, or the command line isn't right or names no Dockerfile |
 
 ## The threshold
 
@@ -16,6 +16,9 @@ The threshold is `info` unless you set it with `--failure-threshold`, a [config 
 ```sh
 pagurus --failure-threshold error Dockerfile
 ```
+
+`none` and `ignore` don't turn that off. They are the lowest levels, so any finding fails, also one of the level
+`style`.
 
 ## Never fail because of findings
 
