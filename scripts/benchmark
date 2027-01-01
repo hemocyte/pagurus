@@ -13,7 +13,7 @@ the programs don't find the same, but never because of the speed.
 Pagurus spreads the scripts of a Dockerfile over the processors, and hadolint only whole Dockerfiles.
 So each case also runs on one processor.
 """
-import argparse, datetime, os, pathlib, platform, re, resource, statistics, subprocess, sys, time
+import argparse, datetime, os, pathlib, platform, re, resource, shutil, statistics, subprocess, sys, time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts/lib"))
@@ -108,6 +108,9 @@ def main():
     options = parser.parse_args()
     if not options.no_build:
         subprocess.run([ROOT / "scripts/build"], check=True, stdout=subprocess.DEVNULL)
+        # A file that a linker wrote starts slower than a copy of it, and an installed program is a copy.
+        copy = shutil.copy2(PAGURUS, PAGURUS.with_name("pagurus-copy"))
+        os.replace(copy, PAGURUS)
     if os.getloadavg()[0] > 0.5:
         print("benchmark: this computer is busy, so the times may be too high", file=sys.stderr)
     pagurus = {"Pagurus": PAGURUS, **({"other Pagurus": options.against.resolve(strict=True)} if options.against else {})}
