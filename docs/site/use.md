@@ -73,7 +73,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install Pagurus
         run: |
-          curl -fsSL https://hemocyte.github.io/pagurus/install.sh | sh -s -- --version 0.1.4
+          curl -fsSL https://hemocyte.github.io/pagurus/install.sh | sh -s -- --version 0.2.0
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: pagurus Dockerfile
 ```
