@@ -34,9 +34,9 @@ pagurus update
 ```
 
 This gets the newest version, compares its SHA-256, and replaces the program that you started, in whichever
-folder that is. If you can't change files in that folder, it says so and changes nothing. `pagurus update --check`
-only says whether there's a newer version. [Exit status](exit-status.md#pagurus-update) explains how a script
-can use that.
+folder that is. If you can't change files in that folder, or the new version doesn't work on your system, it says
+so and changes nothing. `pagurus update --check` only says whether there's a newer version.
+[Exit status](exit-status.md#pagurus-update) explains how a script can use that.
 
 Pagurus 0.1.4 and older don't have this command, so run the script above again for those. The
 [changelog](https://github.com/hemocyte/pagurus/blob/main/CHANGELOG.md) says what's new in each version.

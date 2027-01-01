@@ -157,6 +157,11 @@ def update(place):
     has("update with an older release", place.run(pagurus, "update"), 0, f"You have Pagurus {current}. The newest release is 0.0.1.")
     expect("update: the program is still the same", pagurus.read_bytes() == own, True)
 
+    release(place.releases, "99.0.2", b"#!/bin/sh\nexit 1\n")
+    expect("update to a version that doesn't work", place.run(pagurus, "update"),
+           (2, "", "pagurus: The new version doesn't work on this system. Nothing has changed.\n"))
+    expect("update: the program after that", pagurus.read_bytes() == own, True)
+
     release(place.releases, "99.0.1", program("99.0.1"))
     expect("update", place.run(pagurus, "update"), (0, f"Updated Pagurus from {current} to 99.0.1.\n", ""))
     expect("update: the new program", pagurus.read_bytes(), program("99.0.1"))
