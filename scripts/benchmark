@@ -13,7 +13,7 @@ the programs don't find the same, but never because of the speed.
 Pagurus spreads the scripts of a Dockerfile over the processors, and hadolint only whole Dockerfiles.
 So each case also runs on one processor.
 """
-import argparse, datetime, os, pathlib, platform, re, resource, statistics, subprocess, sys, time
+import argparse, datetime, os, pathlib, platform, re, resource, shutil, statistics, subprocess, sys, tempfile, time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts/lib"))
@@ -62,9 +62,18 @@ def answer(program, files):
 def measure(ways, files, times):
     """For each way of running a program, the median times and the memory."""
     runs = {name: [] for name in ways}
-    for _ in range(times):
-        for name, (program, processors) in ways.items():
-            runs[name].append(run(program, files, processors))
+    groups = []
+    for name, (program, _) in ways.items():
+        if program == HADOLINT:
+            groups.append([])
+        groups[-1].append(name)
+    for turn in range(times):
+        # A program is slower right after hadolint, which leaves nothing of it in the caches of the processor. So
+        # two builds of Pagurus take turns there.
+        for hadolint, *builds in groups:
+            for name in hadolint, *(builds if turn % 2 == 0 else reversed(builds)):
+                program, processors = ways[name]
+                runs[name].append(run(program, files, processors))
     own = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
     found = {}
     for name, (program, processors) in ways.items():
@@ -110,7 +119,10 @@ def main():
         subprocess.run([ROOT / "scripts/build"], check=True, stdout=subprocess.DEVNULL)
     if os.getloadavg()[0] > 0.5:
         print("benchmark: this computer is busy, so the times may be too high", file=sys.stderr)
-    pagurus = {"Pagurus": PAGURUS, **({"other Pagurus": options.against.resolve(strict=True)} if options.against else {})}
+    # A file that a linker wrote starts slower than a copy of it, and an installed program is a copy.
+    folder = tempfile.TemporaryDirectory(dir=PAGURUS.parent)
+    builds = {"Pagurus": PAGURUS, **({"other Pagurus": options.against} if options.against else {})}
+    pagurus = {name: pathlib.Path(shutil.copy2(file, pathlib.Path(folder.name) / name)) for name, file in builds.items()}
     os.chdir(PLACE)
 
     held = set((ROOT / "corpus/held-out.txt").read_text().split())
@@ -131,8 +143,8 @@ def main():
     results = {
         about("A small Dockerfile", [small]): measure(every(), [small], 60),
         about("A typical Dockerfile", [typical]): measure(every(), [typical], 40),
-        about("The Dockerfile with the most scripts", [most]): measure(both, [most], 7),
-        about(f"{len(many)} Dockerfiles", many): measure(both, many, 3),
+        about("The Dockerfile with the most scripts", [most]): measure(both, [most], 8),
+        about(f"{len(many)} Dockerfiles", many): measure(both, many, 4),
     }
     # The first two have too little to do for more than one processor, so a sentence is enough.
     alone = [measure(every(ONE), files, times) for files, times in (([small], 60), ([typical], 40))]
@@ -159,7 +171,7 @@ def main():
 
     # Whether the cases above are typical, and where Pagurus gains the least.
     middle = lambda program, name: statistics.median(run(program, [name], ONE)[0] for _ in range(3))
-    gains = sorted(middle(HADOLINT, name) / middle(PAGURUS, name) for name in many[::2])
+    gains = sorted(middle(HADOLINT, name) / middle(pagurus["Pagurus"], name) for name in many[::2])
     small_gain, typical_gain = (times(found["hadolint"]["time"] / found["Pagurus"]["time"]) for found in alone)
     cpu, count, name = system()
     after = [
