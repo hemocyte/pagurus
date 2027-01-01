@@ -15,7 +15,7 @@ pub fn dl3059(d: Dockerfile) -> Vec<Finding> {
             .Run(run) => {
                 let count = s.script.count
                 // Someone who chains more than two commands split them up on purpose.
-                if previous is .Some(p) && p.0 == run.flags && p.1 <= 2 && count <= 2 {
+                if previous is .Some(p) && p.0.same_as(run.flags) && p.1 <= 2 && count <= 2 {
                     out.push(problem.at(s.line))
                 } else {
                     previous = .Some((run.flags.clone(), count))

@@ -26,24 +26,29 @@ priv fn is_previous_stage(image: str, aliases: Vec<str>) -> bool {
 
 /// The text around variables: `base-$${ARCH}-slim` gives `base-` and `-slim`.
 priv fn literal_parts(name: str) -> Vec<str> {
-    let parts = name.split("$$")
-    let out: Vec<str> = [parts[0].clone()]
-    for part in parts[1..] {
-        if part.starts_with("{") {
-            out.push(match part.find_sub_in(0, part.len(), "}") {
-                .Some(end) => part[end + 1..].clone()
-                .None => ""
-            })
-            continue
-        }
-        let end: u64 = 0
-        for c: u32 in part.chars() {
-            if !(c == '_' || unicode.is_alphanumeric(c)) { break }
-            end += std.text.from_scalar(c).len()
-        }
-        out.push(part[end..].clone())
+    let out: Vec<str> = []
+    let at: u64 = 0
+    while name.find_sub_in(at, name.len(), "$$") is .Some(dollar) {
+        out.push(name[at..dollar].clone())
+        at = end_of_variable(name, dollar + 1)
     }
+    out.push(name[at..].clone())
     out
+}
+
+/// Where a variable ends whose name or brace is at `start`. One in braces ends at the first `}`, even if that
+/// belongs to another variable in it.
+priv fn end_of_variable(text: str, start: u64) -> u64 {
+    if text[start..].starts_with("{") {
+        let brace = text.find_sub_in(start, text.len(), "}")
+        return if brace is .Some(at) { at + 1 } else { text.len() }
+    }
+    let end = start
+    for c: u32 in text[start..].chars() {
+        if !(c == '_' || unicode.is_alphanumeric(c)) { break }
+        end += std.text.from_scalar(c).len()
+    }
+    end
 }
 
 /// Whether a text is made of `literals` in order, with anything in between.

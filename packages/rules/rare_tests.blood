@@ -1,0 +1,22 @@
+// What hadolint does in rare cases that its own tests leave out.
+namespace rules
+
+test "a variable in braces ends at the first brace, also with a variable in it" {
+    let stages = "ARG DEFAULT=amd64\nFROM debian:12 AS base-amd64\n"
+    check_count(Settings.default(), 0, "DL3006", "${stages}FROM base-$${TARGETARCH:-$$DEFAULT}")
+    check_count(Settings.default(), 1, "DL3006", "${stages}FROM base-$${TARGETARCH:-$${DEFAULT}}")
+    check_count(Settings.default(), 0, "DL3006", "${stages}FROM base-$${TARGETARCH")
+}
+
+test "the order of mounts doesn't make two `RUN` instructions different" {
+    let a = "--mount=type=cache,target=/a"
+    let b = "--mount=type=cache,target=/b"
+    check_count(Settings.default(), 1, "DL3059", "FROM a:1\nRUN $a $b x\nRUN $b $a y")
+    check_count(Settings.default(), 0, "DL3059", "FROM a:1\nRUN $a $b x\nRUN $a y")
+    check_count(Settings.default(), 0, "DL3059", "FROM a:1\nRUN $a x\nRUN $b y")
+}
+
+test "a stage whose image has an empty name isn't built on what's before the first `FROM`" {
+    check_count(Settings.default(), 1, "DL3045", "WORKDIR /x\nFROM a.b/\\\n:1\nCOPY a b")
+    check_count(Settings.default(), 1, "DL3042", "ENV PIP_NO_CACHE_DIR=1\nFROM a.b/\\\n:1\nRUN pip install a")
+}

@@ -5,7 +5,8 @@ pub fn tty(files: Vec<Checked>, options: Options) -> str {
     let out = ""
     for c in files {
         if c.error is .Some(e) {
-            out.push("${c.source}:${e.line}:${e.column} ${e.message.replace("\n", " ")}\n")
+            let text = "${c.source}:${e.line}:${e.column} ${e.message}"
+            out.push("${text.replace("\n", " ")}\n")
         }
         for f in c.findings {
             let severity = if options.no_color { severity_text(f.severity) } else { colored(f.severity) }

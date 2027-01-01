@@ -44,15 +44,15 @@ pub fn Variables.used_in(v: Variables, text: str) -> bool {
 /// it.
 @derive(Default)
 pub struct StageMark {
-    /// The alias of the current stage or else its image. Empty before the first.
-    priv current: str = ""
+    /// The alias of the current stage or else its image, which can be empty. `.None` is before the first.
+    priv current: Option<str> = .None
     /// The names of the stages it holds for.
-    priv marked: Vec<str> = []
+    priv marked: Vec<Option<str>> = []
 }
 
 pub fn StageMark.enter(mut m: StageMark, base: dockerfile.BaseImage) {
-    let inherited = m.marked.contains(base.image.name)
-    m.current = (base.alias ?? base.image.name).clone()
+    let inherited = m.marked.contains(.Some(base.image.name.clone()))
+    m.current = .Some((base.alias ?? base.image.name).clone())
     // An earlier stage may have had the same name.
     let current = m.current.clone()
     if inherited { m.mark() } else { m.marked.retain { name => name != current } }
