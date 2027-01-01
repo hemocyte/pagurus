@@ -162,13 +162,12 @@ def main():
     gains = sorted(middle(HADOLINT, name) / middle(PAGURUS, name) for name in many[::2])
     small_gain, typical_gain = (times(found["hadolint"]["time"] / found["Pagurus"]["time"]) for found in alone)
     cpu, count, name = system()
-    blood = re.search(r'toolchain: "(.*?)"', (ROOT / "workspace.blood").read_text())[1]
     after = [
         f"The small and the typical Dockerfile have too little to do for more than one processor. On one, Pagurus is {small_gain} and {typical_gain} times as fast there.",
         f"Checking {len(gains)} of the {len(many)} one by one, also on one processor, was {times(gains[0])} to {times(gains[-1])} times as fast with Pagurus, with a median of {times(statistics.median(gains))}.",
         "",
         f"Measured on {datetime.date.today():%Y-%m-%d} on an {cpu} with {count} cores and {name}. hadolint is the official program of release 2.17.0,"
-        f" and Pagurus {versions.current()} was built with Blood {blood} in the same way as the released programs. Both ran with `{' '.join(FLAGS)}`.",
+        f" and Pagurus {versions.current()} was built with Blood {versions.toolchain()} in the same way as the released programs. Both ran with `{' '.join(FLAGS)}`.",
     ]
     print(*table, "", *after, sep="\n")
 

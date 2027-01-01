@@ -46,11 +46,8 @@ priv fn has_rpm_version(package: str, variables: Variables, wildcards: str) -> b
     for part in parts[1..] {
         let first = true
         for c: u32 in part.chars() {
-            let digit = c >= '0' && c <= '9'
-            let letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-            if !digit && !letter && !".~^_:+".contains(std.text.from_scalar(c))
-                && !wildcards.contains(std.text.from_scalar(c)) { return false }
-            if first && digit { numbered = true }
+            if !is_digit(c) && !is_ascii_letter(c) && !is_one_of(c, ".~^_:+") && !is_one_of(c, wildcards) { return false }
+            if first && is_digit(c) { numbered = true }
             first = false
         }
     }

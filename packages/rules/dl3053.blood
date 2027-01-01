@@ -15,7 +15,7 @@ pub fn dl3053(d: Dockerfile, settings: Settings) -> Vec<Finding> {
 /// `time` reads it: years of any length, letters in either case and white space
 /// around it.
 priv fn is_time(text: str) -> bool {
-    let chars = [c for c: u32 in strip(text).chars()]
+    let chars = [c for c: u32 in dockerfile.trim(text).chars()]
     let at: u64 = 0
     let negative = is_at(chars, 0, '-')
     if negative { at = 1 }

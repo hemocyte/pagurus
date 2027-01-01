@@ -18,7 +18,7 @@ priv fn newline(c: u32) -> bool { c == '\n' }
 priv fn not_newline(c: u32) -> bool { c != '\n' }
 
 /// Trims what Haskell calls white space, which is Unicode's definition.
-priv fn trim(s: str) -> str {
+pub fn trim(s: str) -> str {
     let from: u64 = 0
     let to: u64 = 0
     let seen = false
@@ -103,7 +103,7 @@ priv fn gap(mut p: Parser) -> Option<bool> {
     }
 }
 
-pub fn optional_gap(mut p: Parser) -> Option<()> {
+priv fn optional_gap(mut p: Parser) -> Option<()> {
     gap(mut p)?
     .Some(())
 }

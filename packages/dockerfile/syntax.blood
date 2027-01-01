@@ -65,13 +65,6 @@ pub enum Arguments {
     List { text: str }
 }
 
-/// The text of either form.
-pub fn Arguments.text_of(a: Arguments) -> str {
-    match a {
-        .Text(text) | .List(text) => text.clone()
-    }
-}
-
 @derive(Eq, Show, Default)
 pub struct Add {
     pub sources: Vec<str>

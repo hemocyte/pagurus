@@ -13,6 +13,9 @@ import argparse, os, pathlib, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts/lib"))
+import versions
+
 LOG = ROOT / ".tools/log"
 SNIPPETS = ROOT / ".tools/corpus/snippets"
 # The Blood installer uses ~/.blood/bin, for when that isn't in PATH.
@@ -50,7 +53,7 @@ def main():
     parser.add_argument("--more", type=int, default=0, metavar="N")
     options = parser.parse_args()
     if not shutil.which("blood", path=ENV["PATH"]):
-        sys.exit("check: Blood 0.0.30 is needed, and `blood` is not in PATH or ~/.blood/bin")
+        sys.exit(f"check: Blood {versions.toolchain()} is needed, and `blood` is not in PATH or ~/.blood/bin")
     LOG.mkdir(parents=True, exist_ok=True)
     # Everything else needs these, which don't need each other.
     ready = together(

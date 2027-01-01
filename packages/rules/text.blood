@@ -2,17 +2,12 @@
 /// space.
 namespace rules
 
-pub fn is_space(c: u32) -> bool {
-    c == ' ' || (c >= 9 && c <= 13) || c == 0xa0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200a) || c == 0x202f
-        || c == 0x205f || c == 0x3000
-}
-
 /// The parts of a text between white space.
 pub fn words(text: str) -> Vec<str> {
     let out: Vec<str> = []
     let word = ""
     for c: u32 in text.chars() {
-        if !is_space(c) {
+        if !dockerfile.is_space(c) {
             std.text.push_scalar(mut word, c)
         } else if !word.is_empty() {
             out.push(std.mem.take(mut word))
@@ -20,24 +15,6 @@ pub fn words(text: str) -> Vec<str> {
     }
     if !word.is_empty() { out.push(word) }
     out
-}
-
-/// The text without white space at both ends.
-pub fn strip(text: str) -> str {
-    let from: u64 = 0
-    let to: u64 = 0
-    let at: u64 = 0
-    let started = false
-    for c: u32 in text.chars() {
-        let next = at + std.text.from_scalar(c).len()
-        if !is_space(c) {
-            if !started { from = at }
-            started = true
-            to = next
-        }
-        at = next
-    }
-    text[from..to].clone()
 }
 
 /// The text without quotes at both ends.
