@@ -17,9 +17,10 @@ aren't sure, report it here.
 
 You need Linux on x86-64 or arm64, or a Mac with Apple silicon, and these:
 
-- Blood 0.0.28, which its [install script](https://github.com/anomalyco/blood/tree/v0.0.28/tools/install) can
+- Blood 0.0.30, which its [install script](https://github.com/anomalyco/blood/tree/v0.0.30/tools/install) can
   get for you
-- `clang`, `git`, `curl` and Python 3.11 or newer
+- `clang`, `git`, `curl` and Python 3.11 or newer. On arm64, `clang` has to be version 18 or newer, and on a Mac
+  Apple's version 17 or newer.
 - for `scripts/benchmark` and the full check, Linux and GNU `time` in `/usr/bin/time`
 
 `scripts/check --quick` downloads everything else to `.tools/`: hadolint's program and source, and the
