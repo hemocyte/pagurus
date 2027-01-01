@@ -27,7 +27,8 @@ A finding has the file and line, the code of the rule, the level and what's wron
 
 hadolint's documentation explains [the `DL` rules](https://github.com/hadolint/hadolint/wiki), and
 ShellCheck's [the `SC` ones](https://www.shellcheck.net/wiki/). The `SC` rules are about the shell scripts in
-`RUN` instructions.
+`RUN` instructions. Like hadolint, Pagurus shows one `SC` finding for each `RUN`, the last one. So after you fix
+that, another one may turn up.
 
 ## Choose what counts
 

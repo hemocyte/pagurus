@@ -37,8 +37,12 @@ $ pagurus --format json Dockerfile | jq '.[0]'
 ## Several reports at once
 
 Repeat `--format` and `--output`. The first output belongs to the first format, and so on. `-` is standard
-output.
+output. An output without a format gets `tty`, and a format without an output goes to standard output.
 
 ```sh
 pagurus -f sarif -o out.sarif -f tty -o - Dockerfile
 ```
+
+The formats in `HADOLINT_FORMAT` come first, then the ones in a [config file](config-file.md), and then `--format`.
+So with `format: json` in the config file, the command above writes JSON to `out.sarif`, SARIF to standard output,
+and text there too.

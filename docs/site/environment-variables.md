@@ -4,7 +4,7 @@ description: The settings that Pagurus takes from the environment.
 ---
 
 They have the same names as those of hadolint. The [config file](config-file.md) and the command line win over
-them.
+them, except for [levels of rules and formats of labels](config-file.md#what-wins).
 
 | Variable | Option | Value |
 | --- | --- | --- |
