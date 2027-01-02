@@ -106,8 +106,7 @@ main() {
   new=$folder/.$program-new-$$
   cp "$work/$archive/$program" "$new"
   chmod 755 "$new"
-  # These mean that the system can't run it. What the program thinks of the option doesn't matter.
-  "$new" --version > /dev/null 2>&1 || [ $? -lt 126 ] || fail "$name $version doesn't start on this system, so nothing was installed"
+  "$new" --version > /dev/null 2>&1 || fail "$name $version doesn't work on this system, so nothing was installed"
   mv -f "$new" "$folder/$program"
   new=
   echo "Installed $name $version as $folder/$program"
