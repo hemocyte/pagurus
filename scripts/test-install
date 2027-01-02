@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tries docs/site/install.sh, `pagurus update` and `pagurus update --check` with build/pagurus and a made-up
 release. A program called `curl` stands in for the real one, so this needs no network."""
-import hashlib, io, os, pathlib, subprocess, sys, tarfile, tempfile
+import hashlib, io, os, pathlib, shutil, subprocess, sys, tarfile, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts/lib"))
@@ -113,6 +113,15 @@ def install(place):
     place.break_sums(OLDER)
     has("install.sh with a wrong checksum", place.install("--version", OLDER), 1, "is wrong, so nothing was installed")
     expect("install.sh: the program after all that", (place.bin / "pagurus").read_bytes(), program(NEWEST))
+
+    # A program that crashes ends with 101.
+    for status in 1, 101:
+        release(place.releases, "99.0.2", f"#!/bin/sh\nexit {status}\n".encode())
+        has(f"install.sh of a version that ends with {status}", place.install(), 1, "Pagurus 99.0.2 doesn't work on this system, so nothing was installed")
+        expect("install.sh: the program after that", (place.bin / "pagurus").read_bytes(), program(NEWEST))
+        expect("install.sh: nothing else in the folder after that", [p.name for p in place.bin.iterdir()], ["pagurus"])
+        shutil.rmtree(place.releases / "v99.0.2")
+    (place.releases / "latest").write_text(NEWEST)
 
     # Only a part of it, as after a lost connection.
     script = INSTALLER.read_bytes()
