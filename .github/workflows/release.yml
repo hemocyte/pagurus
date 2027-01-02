@@ -56,7 +56,7 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - uses: hemocyte/birgus@4ec698390accba01bf62c0f5bbc9781de7e99012 # v0.2.0
+      - uses: hemocyte/birgus@eafa9914b7aeeab7407d43dac8931fcd20f5c063 # v0.2.1
         id: birgus
         with:
           command: release
@@ -116,7 +116,7 @@ jobs:
         with:
           ref: refs/tags/${{ needs.birgus.outputs.tag }}
           persist-credentials: false
-      - uses: hemocyte/.github/actions/setup-blood@49e9136ecc24b9b19838de623f99b74e14c25c3d # v0.2.0
+      - uses: hemocyte/.github/actions/setup-blood@ce3f075d894c06ef9ef470cee67c63d575a55475 # v0.5.0
       - run: scripts/check-version "$TAG"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -178,6 +178,6 @@ jobs:
     permissions:
       id-token: write # to log in as the App of the site
     steps:
-      - uses: hemocyte/.github/actions/update-site@49e9136ecc24b9b19838de623f99b74e14c25c3d # v0.2.0
+      - uses: hemocyte/.github/actions/update-site@ce3f075d894c06ef9ef470cee67c63d575a55475 # v0.5.0
         with:
           client-id: ${{ vars.SITE_APP_CLIENT_ID }}
