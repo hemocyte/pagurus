@@ -102,6 +102,31 @@ jobs:
       contents: read
     uses: $/.github/workflows/full.yml
 
+  # Whether the page about speed has the numbers of the version that comes out. docs/releasing.md says how
+  # to measure it. It isn't in `CI passed`, because it shouldn't stop a release.
+  speed:
+    name: Speed page
+    if: >-
+      github.head_ref == 'birgus/release' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # so that a new run sees the newest page
+          persist-credentials: false
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          version=${TITLE#chore: release }
+          if ! grep --quiet --fixed-strings "Pagurus $version was built" docs/site/speed.mdx; then
+            echo "::error file=docs/site/speed.mdx::The numbers aren't from $version. docs/releasing.md says how to measure it"
+            exit 1
+          fi
+
   # The only check that main requires. A job that was skipped counts as passed on GitHub, so this
   # says which ones may be skipped.
   passed:

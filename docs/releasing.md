@@ -10,8 +10,9 @@ version, which the README has. Below 1.0, a breaking change raises the minor ver
    version, the changelog, and the version in every file that has one. `feat`, `fix` and `perf` commits and
    breaking changes lead to a release, and others wait for the next one. CI runs the full check on this pull
    request.
-3. Merge that pull request when you want to release.
-4. The workflow [release.yml](../.github/workflows/release.yml) does the rest. It makes the tag and a draft
+3. Measure [the speed page](#the-speed-page) for the new version.
+4. Merge the pull request of the release.
+5. The workflow [release.yml](../.github/workflows/release.yml) does the rest. It makes the tag and a draft
    release. Then it builds and tests the programs on each platform. At the end it adds the archives, `SHA256SUMS`
    and attestations, and publishes the release. Then it starts the build of
    [the documentation](https://hemocyte.github.io/pagurus/), which shows the pages of the newest release.
@@ -21,6 +22,37 @@ Nothing can change in a release after it's published, and nobody can move or del
 The builds test with thousands of Dockerfiles from GitHub. One job gets those from the cache that CI fills, and
 hands them to the builds, which check each SHA-256 again. The builds use no cache themselves, because another
 run could have put something else in it.
+
+## The speed page
+
+[Speed](https://hemocyte.github.io/pagurus/speed/) has the numbers of one version, which is the newest release.
+So measure when the pull request of the release has everything:
+
+1. Check out the branch of the release, which has the new version already:
+
+   ```sh
+   git fetch origin
+   git switch --detach origin/birgus/release
+   ```
+
+2. Make sure that the computer does nothing else. The first number of `cat /proc/loadavg` should be below 0.5.
+3. Run `scripts/benchmark --write`. It builds Pagurus the way it's released, and takes a few minutes. Then it
+   writes the numbers, the version and the date into `docs/site/speed.mdx`.
+4. Compare them with the old ones in `git diff`. If one of Pagurus got worse, measure again. If it stays, find out
+   why before you release.
+5. Read the sentences around the table, which the command doesn't change. They have to fit the new numbers and the
+   new version.
+6. Put the page on a new branch from `main`, and open a pull request such as `docs: measure 0.3.0`:
+
+   ```sh
+   git switch --create docs/measure-0.3.0 --no-track --merge origin/main
+   ```
+
+7. Merge that. Then run the job "Speed page" of the release's pull request again. It fails as long as the page
+   on `main` is from another version.
+
+If the program changes after that, measure it again. That job doesn't stop a release, so when a fix is urgent,
+release first and measure after it.
 
 ## When a job fails
 
