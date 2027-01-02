@@ -19,7 +19,8 @@ allows these differences:
 - The rules about commands skip a script that's nested very deeply, about 250 command substitutions inside each
   other, and Pagurus says so. From about 310 there are no `SC` findings either, only an SC1072 that says why.
 - A script whose functions call each other 700 levels deep, or in very many ways, such as 10 functions that each
-  call all the others, also gets that SC1072 instead of the other `SC` findings. The `DL` rules still check it.
+  call all the others, also gets that SC1072 instead of the other `SC` findings. So does one with very much to
+  compare, such as thousands of variables with similar names. The `DL` rules still check both.
 - hadolint is a Haskell program and takes options such as `+RTS -s -RTS` for its runtime. Pagurus doesn't.
 - Without the variable `HOME`, Pagurus doesn't look for a config file in the home directory.
 - It refuses a config file with half of a surrogate pair, such as `"\ud83d"`, and goes on without it.

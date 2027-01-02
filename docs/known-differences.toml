@@ -174,3 +174,15 @@ evidence = "For 9 functions in one `RUN` that each call all the others, both giv
 when.pagurus = { stdout = "SC1072", stderr = '^$' }
 when.besides = "SC1072 .*The data flow in this script takes too long to follow, so Limulus can't check it\\."
 when.fewer = true
+
+[[difference]]
+id = "checks-too-long"
+title = "`SC` findings stop for a script with very much to compare"
+cause = """
+Some of ShellCheck's checks compare many things in a script with each other, such as the names of its variables.
+In Limulus that counts for the same 3 million steps as the data flow, see `data-flow-too-long`. If the checks
+reach them, it reports only SC1072, which says so. The rules about commands still check the script."""
+evidence = "For the script in scripts/test-limits that is just under the limit, hadolint takes more than a minute. So no case in scripts/lib/cases.py shows it, because scripts/compare stops a program after that. Nothing in the corpus comes near it."
+when.pagurus = { stdout = "SC1072", stderr = '^$' }
+when.besides = "SC1072 .*Some checks take too long for this script, so Limulus can't check it\\."
+when.fewer = true

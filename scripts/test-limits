@@ -28,7 +28,10 @@ REPEATED = {
 LEVELS = [50, 150, 240, 250, 260, 300, 310, 320, 600, 620, 640, 1250, 2300, 2500, 2700, 20_000]
 TOO_DEEP = "This is nested too deeply for Limulus, so it can't check the script."
 TOO_LONG = "The data flow in this script takes too long to follow, so Limulus can't check it."
-# How long a script of functions may take.
+MUCH_TO_COMPARE = "Some checks take too long for this script, so Limulus can't check it."
+# Just under the limit, the script gets its usual finding.
+COMPARED = "CABccbbbaac is referenced but not assigned (did you mean 'ABCccbbbaac'?)."
+# How long a script of these may take.
 FEW_SECONDS = 10
 
 
@@ -51,8 +54,15 @@ def dockerfiles():
         yield f"quotes x {n}", "FROM a:1\nCMD [" + '"a", ' * n + '"b"]\n'
 
 
-def functions():
-    """Dockerfiles with functions that call each other, and what Limulus says instead of checking them."""
+def similar_names(count):
+    """A script that assigns variables, and uses others with similar names."""
+    names = ["".join("abc"[i // 3**place % 3] for place in range(8)) for i in range(count)]
+    return "sudo ls; " + "; ".join(f'export ABC{name}=1; echo "$CAB{name}"' for name in names)
+
+
+def too_much():
+    """Dockerfiles with functions that call each other or with much to compare, and what the SC finding
+    of the script says, if it has one."""
     chain = lambda n: "".join(f"f{i}() {{ f{i + 1}; }}; " for i in range(n)) + f"f{n}() {{ sudo ls; }}; f0"
     circle = lambda n: "".join(f"f{i}() {{ sudo ls;{''.join(f' f{j};' for j in range(n) if j != i)} }}; " for i in range(n)) + "f0"
     for shell in "sh", "bash":
@@ -60,10 +70,12 @@ def functions():
             yield f"{shell}: a chain of {n} functions", HEAD.format(shell) + chain(n) + "\nRUN echo $a\n", says
         for n, says in (8, None), (12, TOO_LONG), (30, TOO_LONG):
             yield f"{shell}: {n} functions that call each other", HEAD.format(shell) + circle(n) + "\nRUN echo $a\n", says
+    for n, says in (4500, COMPARED), (6000, MUCH_TO_COMPARE):
+        yield f"{n} similar names", HEAD.format("sh") + similar_names(n) + "\nRUN echo $a\n", says
 
 
 def problem_with(seconds, out, says):
-    """What's wrong with the output for one of `functions()`. Only the checks of that one script may stop."""
+    """What's wrong with the output for one of `too_much()`. Only the checks of that one script may stop."""
     found = re.findall(r"(?m)^\S+:(\d+) (\w+) \w+: (.*)$", out.decode())
     script = [message for line, code, message in found if line == "3" and code.startswith("SC")]
     missing = {("3", "DL3004"), ("4", "SC2086")} - {(line, code) for line, code, _ in found}
@@ -91,7 +103,7 @@ def main():
         resource.setrlimit(resource.RLIMIT_DATA, (MOST_MEMORY, MOST_MEMORY))
     names, paths, says = [], [], {}
     with tempfile.TemporaryDirectory(prefix="pagurus-") as place:
-        for i, (name, text, *more) in enumerate([*dockerfiles(), *functions()]):
+        for i, (name, text, *more) in enumerate([*dockerfiles(), *too_much()]):
             names.append(name)
             if more:
                 says[name] = more[0]

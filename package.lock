@@ -3,37 +3,37 @@ Lock {
     LockedDep {
       name: "analysis"
       url: "https://github.com/hemocyte/limulus.git"
-      version: "0.3.0"
-      commit: "50dff598a3f15cafc78a1700d6bf4a0ea8613a6f"
-      hash: "blake3:c1cf10968dfe642b329a1e32bb1050ae0a7175d14898eaa703364bfee9794c5e"
+      version: "0.4.1"
+      commit: "fbfba0ea7918ef65086e128d5753ad1ae11765f6"
+      hash: "blake3:d90809014efb64173bd2dec7d8ae41c0755ad487f17ceb7887f98b94d424494b"
       path: "packages/analysis"
       deps: ["posix_regex", "shell"]
     }
     LockedDep {
       name: "checks"
       url: "https://github.com/hemocyte/limulus.git"
-      version: "0.3.0"
-      commit: "50dff598a3f15cafc78a1700d6bf4a0ea8613a6f"
-      hash: "blake3:0fedab303a441cfec67eee10a5ae7de252a0474b5fb79d032a63f4f698412e06"
+      version: "0.4.1"
+      commit: "fbfba0ea7918ef65086e128d5753ad1ae11765f6"
+      hash: "blake3:5885f5812bfe6faf4604acd72cb190035ada6a15e1fa56ed083ab6d54cdd90d5"
       path: "packages/checks"
       deps: ["analysis", "posix_regex", "shell", "unicode"]
     }
     LockedDep {
       name: "limulus"
       url: "https://github.com/hemocyte/limulus.git"
-      version: "0.3.0"
-      ref: "refs/tags/v0.3.0"
-      commit: "50dff598a3f15cafc78a1700d6bf4a0ea8613a6f"
-      hash: "blake3:4f73fa496fe80d40f4c03ea7daff8e6d178088980aeeb8a64adf354ffc582f57"
+      version: "0.4.1"
+      ref: "refs/tags/v0.4.1"
+      commit: "fbfba0ea7918ef65086e128d5753ad1ae11765f6"
+      hash: "blake3:3ff0de52a57bdcaf290d4220cf86589e9cebaf0717ada2d54f91977e7069ca7f"
       path: "packages/limulus"
       deps: ["analysis", "checks", "shell"]
     }
     LockedDep {
       name: "posix_regex"
       url: "https://github.com/hemocyte/limulus.git"
-      version: "0.3.0"
-      commit: "50dff598a3f15cafc78a1700d6bf4a0ea8613a6f"
-      hash: "blake3:660f640f769a3727dbf3a37161ade1426e18d761590be333bb4bf06ec33c0b08"
+      version: "0.4.1"
+      commit: "fbfba0ea7918ef65086e128d5753ad1ae11765f6"
+      hash: "blake3:e1af3de028819e773b9e046fa0cacc5869f7e59881bb1c520f07f7c6151847cc"
       path: "packages/posix_regex"
     }
     LockedDep {
@@ -48,10 +48,10 @@ Lock {
     LockedDep {
       name: "shell"
       url: "https://github.com/hemocyte/limulus.git"
-      version: "0.3.0"
-      ref: "refs/tags/v0.3.0"
-      commit: "50dff598a3f15cafc78a1700d6bf4a0ea8613a6f"
-      hash: "blake3:667d65f082d56d4b643e5f8a78bf0fa9ade82e737ae1f29487d703613bd3f74c"
+      version: "0.4.1"
+      ref: "refs/tags/v0.4.1"
+      commit: "fbfba0ea7918ef65086e128d5753ad1ae11765f6"
+      hash: "blake3:515abb9d861c45d40e08bafcf79f60bd41027357c0c2ba707afd4437de977ab8"
       path: "packages/shell"
       deps: ["posix_regex", "unicode"]
     }
@@ -67,10 +67,10 @@ Lock {
     LockedDep {
       name: "unicode"
       url: "https://github.com/hemocyte/limulus.git"
-      version: "0.3.0"
-      ref: "refs/tags/v0.3.0"
-      commit: "50dff598a3f15cafc78a1700d6bf4a0ea8613a6f"
-      hash: "blake3:9d65a6cd96ed213a6921bddbaa664b1f93adcda0967356fcf0026f95bbd42432"
+      version: "0.4.1"
+      ref: "refs/tags/v0.4.1"
+      commit: "fbfba0ea7918ef65086e128d5753ad1ae11765f6"
+      hash: "blake3:510d4f47e8f0124816cea2b718815ff2c5150c9fd40da7edaeb2321da0018248"
       path: "packages/unicode"
     }
     LockedDep {

@@ -4,9 +4,9 @@ Package {
     caps: []
     deps: [
         Dep { name: "dockerfile", source: .Workspace },
-        Dep { name: "limulus", source: .Git { url: "https://github.com/hemocyte/limulus.git", tag: "v0.3.0", path: "packages/limulus" } },
-        Dep { name: "shell", source: .Git { url: "https://github.com/hemocyte/limulus.git", tag: "v0.3.0", path: "packages/shell" } },
+        Dep { name: "limulus", source: .Git { url: "https://github.com/hemocyte/limulus.git", tag: "v0.4.1", path: "packages/limulus" } },
+        Dep { name: "shell", source: .Git { url: "https://github.com/hemocyte/limulus.git", tag: "v0.4.1", path: "packages/shell" } },
         // Blood: `std.text.is_alphabetic` also takes marks and some symbols, which Haskell's `isAlpha` doesn't.
-        Dep { name: "unicode", source: .Git { url: "https://github.com/hemocyte/limulus.git", tag: "v0.3.0", path: "packages/unicode" } },
+        Dep { name: "unicode", source: .Git { url: "https://github.com/hemocyte/limulus.git", tag: "v0.4.1", path: "packages/unicode" } },
     ]
 }
