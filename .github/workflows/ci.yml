@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: hemocyte/.github/actions/setup-blood@49e9136ecc24b9b19838de623f99b74e14c25c3d # v0.2.0
+      - uses: hemocyte/.github/actions/setup-blood@ce3f075d894c06ef9ef470cee67c63d575a55475 # v0.5.0
         with:
           cache: 'true'
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -60,7 +60,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: hemocyte/.github/actions/check-docs@49e9136ecc24b9b19838de623f99b74e14c25c3d # v0.2.0
+      - uses: hemocyte/.github/actions/check-docs@ce3f075d894c06ef9ef470cee67c63d575a55475 # v0.5.0
 
   # The part of AGENTS.md that all repositories of Hemocyte share, and the skills in .claude/skills.
   shared:
@@ -73,7 +73,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: hemocyte/.github/actions/check-shared@7ef1b68d1742de29bf79fed9a0d880d54ba91c9c # v0.4.0
+      - uses: hemocyte/.github/actions/check-shared@ce3f075d894c06ef9ef470cee67c63d575a55475 # v0.5.0
 
   # Checks the title, which becomes the commit on main, and birgus.toml with the versions in the files.
   birgus:
@@ -88,7 +88,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: hemocyte/birgus@4ec698390accba01bf62c0f5bbc9781de7e99012 # v0.2.0
+      - uses: hemocyte/birgus@eafa9914b7aeeab7407d43dac8931fcd20f5c063 # v0.2.1
         with:
           command: check
 
